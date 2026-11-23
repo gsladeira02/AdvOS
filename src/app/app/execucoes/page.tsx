@@ -35,17 +35,21 @@ export default async function ExecucoesPage() {
   const byClient = new Map<string, ExecutionInstallment[]>();
   outstanding.forEach(item => byClient.set(item.client_id, [...(byClient.get(item.client_id) || []), item]));
   const allClients = (c.data || []) as ExecutionClient[];
-  const eligible = allClients.filter(client => missingExecutionFields(client).length === 0 && (byClient.get(client.id) || []).filter(row => isOverdueCollectible(row,today)).length >= 2);
+  // Clientes com 2+ parcelas vencidas sempre aparecem; campos obrigatórios são
+  // conferidos separadamente no formulário e na API de geração.
+  const eligible = allClients.filter(client =>
+    (byClient.get(client.id) || []).filter(row => isOverdueCollectible(row,today)).length >= 2
+  ).sort((a,b) => Number(missingExecutionFields(a).length > 0) - Number(missingExecutionFields(b).length > 0));
   const eligibleIds = new Set(eligible.map(x => x.id));
 
   return <div>
-    <PageHeader title="Execuções Judiciais" subtitle="Selecione vários clientes com ao menos duas parcelas vencidas para cobrar todo o saldo em aberto em um único ZIP (DOCX e PDF)." />
+    <PageHeader title="Execuções Judiciais" subtitle="Clientes com duas ou mais parcelas vencidas aparecem aqui. Com o cadastro completo, gere a execução do saldo em aberto em DOCX e PDF." />
     <ExecutionsBuilder
       clients={eligible}
       installments={outstanding.filter(row => eligibleIds.has(row.client_id))}
       today={today}
-      incompleteCount={allClients.filter(client => missingExecutionFields(client).length > 0).length}
-      withoutOverdueCount={allClients.filter(client => missingExecutionFields(client).length === 0 && (byClient.get(client.id)||[]).filter(row => isOverdueCollectible(row,today)).length < 2).length}
+      incompleteCount={eligible.filter(client => missingExecutionFields(client).length > 0).length}
+      withoutOverdueCount={allClients.length - eligible.length}
     />
   </div>;
 }
