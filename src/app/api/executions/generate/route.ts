@@ -91,7 +91,7 @@ export async function POST(req:Request) {
       if(missing.length) return NextResponse.json({error:'Cadastro incompleto: '+client.name+' ('+missing.join(', ')+').'},{status:400});
       const remaining=(byClient.get(item.id)||[]).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)));
       const overdueCount=remaining.filter(row=>isOverdueCollectible(row,today)).length;
-      if(overdueCount<2) return NextResponse.json({error:client.name+' não possui duas parcelas vencidas e não pagas.'},{status:400});
+      if(overdueCount<1) return NextResponse.json({error:client.name+' não possui parcela vencida e não paga.'},{status:400});
       if(remaining.length>250) return NextResponse.json({error:'Há parcelas demais para gerar: '+client.name},{status:400});
 
       let basename='Execucao - '+safeFilename(client.name);
