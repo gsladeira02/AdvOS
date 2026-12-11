@@ -844,3 +844,7 @@ body{
  .os-window-loading{inset:43px 0 0}
  .os-resize-edge{display:none!important}
 }
+
+.os-wallpaper-upload{display:inline-flex;align-items:center;justify-content:center;margin-top:9px;padding:7px 10px;border:1px solid rgba(148,163,184,.35);border-radius:9px;background:#f8fafc;color:#334155;font-size:11px;font-weight:750;cursor:pointer}
+.os-wallpaper-upload:hover{background:#eef2f7}
+.os-wallpaper-upload input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
