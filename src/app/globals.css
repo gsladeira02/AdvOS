@@ -621,3 +621,40 @@ h1,h2,h3{letter-spacing:-.015em!important}.label{font-size:.66rem!important;colo
 @media(max-width:760px){
   .mobile-bottom-nav-item{color:#526174!important}.mobile-bottom-nav-item svg{color:#64748b!important}.mobile-bottom-nav-item.is-active{color:#172033!important}.mobile-bottom-nav-item.is-active svg{color:#172033!important}
 }
+
+
+/* V9.91 — motion sutil inspirado na Apple e filtros com hierarquia Airbnb. */
+:root{--motion-fast:cubic-bezier(.2,.8,.2,1);--motion-spring:cubic-bezier(.2,.75,.25,1)}
+@media(prefers-reduced-motion:no-preference){
+  .card,.panel,.btn,.input,.whatsapp-list-item,.whatsapp-filter-chip,.whatsapp-panel,.whatsapp-thread{transition:transform .22s var(--motion-fast),box-shadow .22s var(--motion-fast),border-color .18s ease,background-color .18s ease,opacity .18s ease!important}
+  .card:hover,.panel:hover{transform:translateY(-1px)}
+  .whatsapp-list-item{animation:advos-item-in .24s var(--motion-spring) both}
+  .whatsapp-filter-overlay{animation:advos-fade-in .18s ease both}
+  .whatsapp-filter-panel{animation:advos-sheet-in .26s var(--motion-spring) both}
+  @keyframes advos-fade-in{from{opacity:0}to{opacity:1}}
+  @keyframes advos-sheet-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes advos-item-in{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
+.whatsapp-quick-filters{scrollbar-width:none}
+.whatsapp-quick-filters::-webkit-scrollbar{display:none}
+.whatsapp-filter-chip{flex:none;border:1px solid #e5e7eb;border-radius:999px;background:#fff;padding:7px 11px;color:#475467;font-size:10px;font-weight:750;white-space:nowrap;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.whatsapp-filter-chip:hover{border-color:#aab4c2;background:#f8fafc}
+.whatsapp-filter-chip.is-active{border-color:#172033;background:#172033;color:#fff;box-shadow:0 3px 8px rgba(23,32,51,.16)}
+.whatsapp-filter-overlay{position:absolute;inset:0;z-index:80;display:flex;justify-content:flex-end;align-items:flex-start;padding-top:4px;background:rgba(15,23,42,.10);backdrop-filter:blur(3px)}
+.whatsapp-filter-panel{width:min(390px,calc(100vw - 28px));max-height:min(76vh,680px);overflow:auto;border:1px solid #e5e7eb;border-radius:22px;background:rgba(255,255,255,.98);padding:20px;box-shadow:0 22px 70px rgba(15,23,42,.18)}
+.whatsapp-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid #eef0f3}
+.whatsapp-filter-section{display:grid;gap:11px;padding:16px 0;border-bottom:1px solid #eef0f3}
+.whatsapp-filter-section-title{font-size:12px;font-weight:850;color:#172033}
+.whatsapp-filter-field{display:grid;gap:6px}.whatsapp-filter-field>span{font-size:10px;font-weight:700;color:#667085}
+.whatsapp-filter-control{min-height:42px!important;border-radius:11px!important;font-size:12px!important}
+.whatsapp-filter-footer{position:sticky;bottom:-20px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -20px -20px;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid #eef0f3;background:rgba(255,255,255,.97);backdrop-filter:blur(14px)}
+@media(max-width:760px){
+  .whatsapp-quick-filters{margin-left:-2px;margin-right:-2px;padding-left:2px;padding-right:2px}
+  .whatsapp-filter-overlay{position:fixed;inset:0;z-index:1000;align-items:flex-end;justify-content:center;padding:0;background:rgba(15,23,42,.34);backdrop-filter:blur(5px)}
+  .whatsapp-filter-panel{width:100%;max-width:620px;max-height:min(88dvh,820px);border-radius:24px 24px 0 0;border:1px solid rgba(255,255,255,.7);padding:22px 20px 0;box-shadow:0 -16px 60px rgba(15,23,42,.18);overflow:auto}
+  .whatsapp-filter-heading{padding-bottom:16px}.whatsapp-filter-section{padding:18px 0}
+  .whatsapp-filter-control{min-height:48px!important;font-size:14px!important}
+  .whatsapp-filter-footer{bottom:0;margin:0 -20px;padding:14px 20px calc(16px + env(safe-area-inset-bottom,0px))}
+  .whatsapp-message-scroll .group:active{opacity:.92}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
