@@ -43,7 +43,7 @@ export default async function ExecucoesPage() {
   const eligibleIds = new Set(eligible.map(x => x.id));
 
   return <div>
-    <PageHeader title="Execuções Judiciais" subtitle="Clientes com pelo menos uma parcela vencida aparecem aqui. Com o cadastro completo, gere a execução do saldo em aberto em DOCX e PDF." />
+    <PageHeader title="Execuções Judiciais" />
     <ExecutionsBuilder
       clients={eligible}
       installments={outstanding.filter(row => eligibleIds.has(row.client_id))}
