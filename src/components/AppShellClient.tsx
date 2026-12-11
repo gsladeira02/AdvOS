@@ -51,6 +51,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const [launchpadOpen,setLaunchpadOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [wallpaper,setWallpaper]=useState('aurora');
+  const [wallpaperImage,setWallpaperImage]=useState('');
   const drag=useRef<{id:string;dx:number;dy:number}|null>(null);
   const resize=useRef<ResizeState|null>(null);
   const [loadedFrames,setLoadedFrames]=useState<string[]>([]);
@@ -63,11 +64,11 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     update();mq.addEventListener?.('change',update);
     const tick=()=>setClock(new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date()));
     tick();const timer=window.setInterval(tick,30000);
-    try{const saved=localStorage.getItem('advos-dock');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock([...APPS.map(a=>a.id),...parsed.filter((id:string)=>APPS.some(a=>a.id===id)&&!APPS.some(a=>a.id===id))]);}const bg=localStorage.getItem('advos-wallpaper');if(bg)setWallpaper(bg);}catch{}
+    try{const saved=localStorage.getItem('advos-dock');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock([...APPS.map(a=>a.id),...parsed.filter((id:string)=>APPS.some(a=>a.id===id)&&!APPS.some(a=>a.id===id))]);}const bg=localStorage.getItem('advos-wallpaper');if(bg)setWallpaper(bg);const bgImage=localStorage.getItem('advos-wallpaper-image');if(bgImage)setWallpaperImage(bgImage);}catch{}
     setFavoritesReady(true);
     return()=>{mq.removeEventListener?.('change',update);window.clearInterval(timer)};
   },[]);
-  useEffect(()=>{if(favoritesReady){try{localStorage.setItem('advos-dock',JSON.stringify(dock));localStorage.setItem('advos-wallpaper',wallpaper)}catch{}}},[dock,wallpaper,favoritesReady]);
+  useEffect(()=>{if(favoritesReady){try{localStorage.setItem('advos-dock',JSON.stringify(dock));localStorage.setItem('advos-wallpaper',wallpaper);if(wallpaperImage)localStorage.setItem('advos-wallpaper-image',wallpaperImage);else localStorage.removeItem('advos-wallpaper-image')}catch{}}},[dock,wallpaper,wallpaperImage,favoritesReady]);
 
   const openApp=useCallback((id:string)=>{
     const app=APPS.find(a=>a.id===id);if(!app)return;
@@ -104,7 +105,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const running=(id:string)=>windows.some(w=>w.id===id);
   const appIcon=(app:AppDef,size='md')=><span className={'os-app-icon '+(size==='sm'?'os-app-icon-sm':'')} style={{'--app-color':app.color} as React.CSSProperties}><app.icon size={size==='sm'?19:27} strokeWidth={1.8}/></span>;
 
-  return <div className={'advos-os wallpaper-'+wallpaper} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
+  return <div className={'advos-os wallpaper-'+wallpaper} style={wallpaperImage?{backgroundImage:`linear-gradient(rgba(15,23,42,.12),rgba(15,23,42,.12)),url("${wallpaperImage}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
     <header className="os-menubar">
       <div className="os-menu-left">
         <button className="os-brand-mark" aria-label="Abrir área de trabalho" onClick={()=>{setActive('');setLaunchpadOpen(false)}}>A</button>
@@ -149,7 +150,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     {launchpadOpen&&<div className="os-launchpad-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setLaunchpadOpen(false)}}><section className="os-launchpad"><div className="os-launchpad-head"><div><small>ADV-OS</small><h2>Aplicativos</h2></div><button onClick={()=>setLaunchpadOpen(false)} aria-label="Fechar"><X size={18}/></button></div><label className="os-app-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aplicativos..."/></label><div className="os-launchpad-grid">{filteredApps.filter(a=>isAdmin||!['asaas','integracoes'].includes(a.id)).map(app=><button key={app.id} onClick={()=>openApp(app.id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(app.id)}}>{appIcon(app)}<span>{app.name}</span>{dock.includes(app.id)&&<small>★ Favorito</small>}</button>)}</div><p className="os-launchpad-tip">Clique com o botão direito em um item do Dock para adicionar ou remover dos favoritos.</p></section></div>}
 
     {notificationsOpen&&<div className="os-popover os-notifications"><div className="os-popover-head"><b>Notificações</b><button onClick={()=>setNotificationsOpen(false)}><X size={15}/></button></div><div className="os-empty-notifications"><Bell size={22}/><b>Tudo em dia</b><span>Você não tem novas notificações.</span></div></div>}
-    {userMenuOpen&&<div className="os-popover os-user-menu"><b>{userName}</b><span>{firmName}</span><button onClick={()=>{setUserMenuOpen(false);openApp('configuracoes')}}><Settings size={14}/> Configurações</button><div className="os-wallpaper-picker"><small>Papel de parede</small><div><button onClick={()=>setWallpaper('aurora')} aria-label="Aurora" className={wallpaper==='aurora'?'selected':''}/><button onClick={()=>setWallpaper('midnight')} aria-label="Noturno" className={wallpaper==='midnight'?'selected':''}/><button onClick={()=>setWallpaper('sand')} aria-label="Areia" className={wallpaper==='sand'?'selected':''}/></div></div><LogoutButton/></div>}
+    {userMenuOpen&&<div className="os-popover os-user-menu"><b>{userName}</b><span>{firmName}</span><button onClick={()=>{setUserMenuOpen(false);openApp('configuracoes')}}><Settings size={14}/> Configurações</button><div className="os-wallpaper-picker"><small>Papel de parede</small><div><button onClick={()=>{setWallpaper('aurora');setWallpaperImage('')}} aria-label="Aurora" className={wallpaper==='aurora'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('midnight');setWallpaperImage('')}} aria-label="Noturno" className={wallpaper==='midnight'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('sand');setWallpaperImage('')}} aria-label="Areia" className={wallpaper==='sand'&&!wallpaperImage?'selected':''}/></div><label className="os-wallpaper-upload"><span>Escolher imagem…</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('Escolha uma imagem de até 5 MB.');e.currentTarget.value='';return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result==='string'){setWallpaperImage(reader.result);setWallpaper('custom')}};reader.readAsDataURL(file);e.currentTarget.value=''}}/></label></div><LogoutButton/></div>}
     <footer className="os-statusline"><span><span className="os-status-dot"/> ADV-OS Desktop</span><span>{firmName}</span></footer>
   </div>;
 }
