@@ -29,7 +29,7 @@ const APPS:AppDef[] = [
   {id:'tarefas',name:'Tarefas',href:'/app/tarefas',icon:CheckSquare,color:'#4786b9',category:'Organização'},
   {id:'atividades',name:'Atividades',href:'/app/atividades',icon:Activity,color:'#4786b9',category:'Organização'},
   {id:'assinaturas',name:'Assinaturas',href:'/app/assinaturas',icon:ShieldCheck,color:'#477d9e',category:'Documentos'},
-  {id:'documentos',name:'Documentos',href:'/app/documentos',icon:AppWindow,color:'#6d7d9b',category:'Documentos'},
+  {id:'documentos',name:'Arquivos',href:'/app/documentos',icon:AppWindow,color:'#6d7d9b',category:'Documentos'},
   {id:'crm',name:'CRM',href:'/app/crm',icon:Users,color:'#328e9a',category:'Gestão'},
   {id:'integracoes',name:'Integrações',href:'/app/integracoes',icon:Plug,color:'#7058c9',category:'Sistema'},
 ];
