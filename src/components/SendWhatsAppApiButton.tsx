@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { Loader2, Send } from 'lucide-react';
 
 export default function SendWhatsAppApiButton({
   phone,
@@ -17,12 +17,10 @@ export default function SendWhatsAppApiButton({
   generatedContractId?: string | null;
 }) {
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
   async function send() {
     setBusy(true);
-    setSent(false);
     setError('');
     try {
       let resolvedMessage = message;
@@ -54,7 +52,6 @@ export default function SendWhatsAppApiButton({
       if (!response.ok || !data?.ok) {
         throw new Error(data?.error || 'Não foi possível enviar pela API oficial do WhatsApp.');
       }
-      setSent(true);
     } catch (e: any) {
       setError(String(e?.message || 'Não foi possível enviar pela API oficial do WhatsApp.'));
     } finally {
@@ -65,10 +62,9 @@ export default function SendWhatsAppApiButton({
   return (
     <div className="flex flex-col items-stretch gap-1.5 sm:items-end">
       <button type="button" className="btn btn-primary" onClick={send} disabled={busy || !phone || !message}>
-        {busy ? <Loader2 size={15} className="animate-spin" /> : sent ? <CheckCircle2 size={15} /> : <Send size={15} />}
-        {busy ? 'Enviando pela API…' : sent ? 'Enviado pela API' : 'Enviar pelo WhatsApp'}
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+        {busy ? 'Enviando pela API…' : 'Enviar pelo WhatsApp'}
       </button>
-      {sent && <span className="text-[11px] font-bold text-emerald-700">Mensagem enviada diretamente pelo AdvOS.</span>}
       {error && <span className="max-w-[320px] text-[11px] font-semibold leading-snug text-red-700">{error}</span>}
     </div>
   );
