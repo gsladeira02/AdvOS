@@ -8,6 +8,7 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
   today: string; incompleteCount: number; withoutOverdueCount: number;
 }) {
   const [selected,setSelected] = useState<string[]>([]);
+  const [search,setSearch] = useState('');
   const [globalFine,setGlobalFine] = useState('1200.00');
   const [confirmed,setConfirmed] = useState(false);
   const [accelerationConfirmed,setAccelerationConfirmed] = useState(false);
@@ -19,8 +20,11 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
     return map;
   },[installments]);
   const readyClients=useMemo(()=>clients.filter(c=>missingExecutionFields(c).length===0),[clients]);
+  const normalizedSearch=search.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
+  const visibleClients=useMemo(()=>!normalizedSearch?clients:clients.filter(c=>c.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').includes(normalizedSearch)),[clients,normalizedSearch]);
+  const visibleReadyClients=visibleClients.filter(c=>missingExecutionFields(c).length===0);
   const selectedClients=readyClients.filter(c=>selected.includes(c.id));
-  const allReadySelected=readyClients.length>0&&readyClients.every(c=>selected.includes(c.id));
+  const allVisibleReadySelected=visibleReadyClients.length>0&&visibleReadyClients.every(c=>selected.includes(c.id));
   const hasFuture=selectedClients.some(c=>(rowsByClient.get(c.id)||[]).some(x=>!!x.due_date && x.due_date>=today));
   const principalTotal=selectedClients.reduce((sum,c)=>{
     return sum+(rowsByClient.get(c.id)||[]).reduce((v,i)=>v+Math.round(Number(i.amount)*100),0);
@@ -88,9 +92,9 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
       </div>
       <p className="mt-3 text-xs text-slate-500">A partir da primeira parcela vencida, a minuta incluirá todas as parcelas restantes não pagas do cliente, vencidas ou futuras. Os juros de 5% ao mês incidem apenas pelo tempo já transcorrido de atraso; o encargo fixo de 10% é discriminado por parcela. A antecipação de parcelas futuras depende de previsão contratual ou fundamento legal aplicável.</p>
       <p className="mt-3 text-xs text-slate-500">Seleções superiores a 40 clientes geram automaticamente várias pastas, com 40 clientes por pasta, dentro do mesmo arquivo ZIP.</p>
-      <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={!readyClients.length}
-        onClick={()=>setSelected(allReadySelected?[]:readyClients.map(c=>c.id))}>
-        {allReadySelected?'Desmarcar todos':'Selecionar todos os prontos'}
+      <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={!visibleReadyClients.length}
+        onClick={()=>setSelected(current=>allVisibleReadySelected?current.filter(id=>!visibleReadyClients.some(c=>c.id===id)):Array.from(new Set([...current,...visibleReadyClients.map(c=>c.id)])))}>
+        {allVisibleReadySelected?'Desmarcar resultados':'Selecionar resultados prontos'}
       </button>
     </section>
     {clients.length===0 && <section className="card p-5 text-sm text-slate-600">
@@ -99,8 +103,15 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
     {clients.length>0 && !readyClients.length && <section className="card p-5 text-sm text-slate-600">
       Há clientes com pelo menos uma parcela em atraso, mas todos precisam completar os dados indicados abaixo antes da geração dos documentos judiciais.
     </section>}
+    {clients.length>0 && <section className="card p-4">
+      <label className="block text-sm font-semibold" htmlFor="execution-client-search">Buscar cliente</label>
+      <input id="execution-client-search" className="input mt-2 w-full" type="search" value={search}
+        onChange={e=>setSearch(e.target.value)} placeholder="Digite o nome do cliente..." autoComplete="off" />
+      <p className="mt-2 text-xs text-slate-500">{visibleClients.length} de {clients.length} cliente(s) · {visibleReadyClients.length} pronto(s) para seleção</p>
+    </section>}
+    {clients.length>0 && visibleClients.length===0 && <section className="card p-5 text-sm text-slate-600">Nenhum cliente encontrado para “{search}”.</section>}
     <div className="space-y-3">
-      {clients.map(client=>{
+      {visibleClients.map(client=>{
         const rows=rowsByClient.get(client.id)||[];
         const missing=missingExecutionFields(client);
         const overdue=rows.filter(row=>isOverdueCollectible(row,today));
