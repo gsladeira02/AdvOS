@@ -135,7 +135,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       <div className="os-window-titlebar" onDoubleClick={()=>toggleMaximize(w.id)} onPointerDown={e=>{if((e.target as HTMLElement).closest('button'))return;drag.current={id:w.id,dx:e.clientX-w.x,dy:e.clientY-w.y};focusApp(w.id)}} >
         <div className="os-window-controls"><button className="os-control close" onClick={()=>closeApp(w.id)} aria-label="Fechar"/><button className="os-control minimize" onClick={()=>minimizeApp(w.id)} aria-label="Minimizar"/><button className="os-control maximize" onClick={()=>toggleMaximize(w.id)} aria-label="Maximizar"/></div>
         <div className="os-window-title">{appIcon(app,'sm')}<span>{app.name}</span></div>
-        <button className="os-window-more" onClick={()=>toggleMaximize(w.id)} aria-label="Alternar tela cheia"><Maximize2 size={13}/></button>
+        <div className="os-window-actions"><button className="os-window-close" onClick={()=>closeApp(w.id)} aria-label={`Fechar ${app.name}`} title={`Fechar ${app.name}`}><X size={14}/><span>Fechar</span></button><button className="os-window-more" onClick={()=>toggleMaximize(w.id)} aria-label="Alternar tela cheia" title="Alternar tela cheia"><Maximize2 size={13}/></button></div>
       </div>
       <iframe title={app.name} src={app.href+'?advos-window=1'} className="os-window-frame" loading={focused?'eager':'lazy'} />
       {!w.maximized&&!mobile&&<button className="os-resize-handle" aria-label="Redimensionar janela" onPointerDown={e=>{e.stopPropagation();resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY};focusApp(w.id)}}><Grip size={13}/></button>}
