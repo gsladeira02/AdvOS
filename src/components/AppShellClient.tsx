@@ -12,6 +12,7 @@ import { LogoutButton } from '@/components/LogoutButton';
 
 type AppDef = { id:string; name:string; href:string; icon:any; color:string; category:string };
 type WindowState = { id:string; x:number; y:number; width:number; height:number; minimized:boolean; maximized:boolean; z:number };
+type ResizeState = {id:string;x:number;y:number;w:number;h:number;startX:number;startY:number;edge:string};
 const APPS:AppDef[] = [
   {id:'dashboard',name:'Dashboard',href:'/app/dashboard',icon:LayoutDashboard,color:'#3977d5',category:'Gestão'},
   {id:'clientes',name:'Clientes',href:'/app/clientes',icon:Users,color:'#249b83',category:'Escritório'},
@@ -32,7 +33,7 @@ const APPS:AppDef[] = [
   {id:'crm',name:'CRM',href:'/app/crm',icon:Users,color:'#328e9a',category:'Gestão'},
   {id:'integracoes',name:'Integrações',href:'/app/integracoes',icon:Plug,color:'#7058c9',category:'Sistema'},
 ];
-const DEFAULT_DOCK=['dashboard','clientes','cobrancas','whatsapp','agenda','relatorios','asaas','configuracoes'];
+const DEFAULT_DOCK=APPS.map(app=>app.id);
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 
 export function AppShellClient({children,userName,firmName,isAdmin}:{children:React.ReactNode;userName:string;firmName:string;isAdmin:boolean}) {
@@ -51,7 +52,8 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const [search,setSearch]=useState('');
   const [wallpaper,setWallpaper]=useState('aurora');
   const drag=useRef<{id:string;dx:number;dy:number}|null>(null);
-  const resize=useRef<{id:string;x:number;y:number;w:number;h:number;startX:number;startY:number}|null>(null);
+  const resize=useRef<ResizeState|null>(null);
+  const [loadedFrames,setLoadedFrames]=useState<string[]>([]);
   const activeApp=APPS.find(a=>a.id===active)||APPS.find(a=>a.href===pathname)||APPS[0];
 
   useEffect(()=>{
@@ -61,7 +63,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     update();mq.addEventListener?.('change',update);
     const tick=()=>setClock(new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date()));
     tick();const timer=window.setInterval(tick,30000);
-    try{const saved=localStorage.getItem('advos-dock');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock(parsed.filter((id:string)=>APPS.some(a=>a.id===id)));}const bg=localStorage.getItem('advos-wallpaper');if(bg)setWallpaper(bg);}catch{}
+    try{const saved=localStorage.getItem('advos-dock');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock([...APPS.map(a=>a.id),...parsed.filter((id:string)=>APPS.some(a=>a.id===id)&&!APPS.some(a=>a.id===id))]);}const bg=localStorage.getItem('advos-wallpaper');if(bg)setWallpaper(bg);}catch{}
     setFavoritesReady(true);
     return()=>{mq.removeEventListener?.('change',update);window.clearInterval(timer)};
   },[]);
@@ -85,7 +87,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const toggleFavorite=(id:string)=>setDock(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   const onPointerMove=(event:React.PointerEvent)=>{
     if(drag.current){const {id,dx,dy}=drag.current;setWindows(current=>current.map(w=>w.id===id&&!w.maximized?{...w,x:clamp(event.clientX-dx,0,window.innerWidth-180),y:clamp(event.clientY-dy,28,window.innerHeight-100)}:w))}
-    if(resize.current){const r=resize.current;setWindows(current=>current.map(w=>w.id===r.id&&!w.maximized?{...w,width:clamp(r.w+event.clientX-r.startX,420,window.innerWidth-r.x),height:clamp(r.h+event.clientY-r.startY,300,window.innerHeight-r.y-72)}:w))}
+    if(resize.current){const r=resize.current;const dx=event.clientX-r.startX,dy=event.clientY-r.startY;setWindows(current=>current.map(w=>{if(w.id!==r.id||w.maximized)return w;let x=r.x,y=r.y,width=r.w,height=r.h;if(r.edge.includes('e'))width=clamp(r.w+dx,360,window.innerWidth-r.x);if(r.edge.includes('s'))height=clamp(r.h+dy,260,window.innerHeight-r.y);if(r.edge.includes('w')){width=clamp(r.w-dx,360,r.w+r.x);x=r.x+(r.w-width)}if(r.edge.includes('n')){height=clamp(r.h-dy,260,r.h+r.y);y=r.y+(r.h-height)}return {...w,x,y,width,height}}))}
   };
   const stopPointer=()=>{drag.current=null;resize.current=null};
   useEffect(()=>{
@@ -120,28 +122,23 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       </div>
     </header>
 
-    {!mobile&&<main className="os-desktop">
-      <div className="os-desktop-brand"><span>ADV-OS</span><small>{firmName}</small></div>
-      <div className="os-desktop-icons">{APPS.slice(0,8).map(app=><button key={app.id} className="os-desktop-app" onDoubleClick={()=>openApp(app.id)} onClick={()=>setActive(app.id)} onKeyDown={e=>{if(e.key==='Enter')openApp(app.id)}}>{appIcon(app)}<span>{app.name}</span></button>)}</div>
-      <div className="os-desktop-hint">Duplo clique para abrir um aplicativo</div>
-    </main>}
-
     {mobile&&<main className="os-mobile-home">
       <div className="os-mobile-greeting"><span>ADV-OS</span><small>{firmName}</small><h1>Bom trabalho.</h1><p>{clock}</p></div>
       <div className="os-mobile-grid">{APPS.filter(a=>isAdmin||!['asaas','integracoes'].includes(a.id)).map(app=><button key={app.id} className="os-mobile-app" onClick={()=>openApp(app.id)}>{appIcon(app)}<span>{app.name}</span></button>)}</div>
     </main>}
 
-    {windows.map(w=>{const app=APPS.find(a=>a.id===w.id);if(!app)return null;const focused=active===w.id;return <section key={w.id} className={'os-window '+(focused?'is-focused':'')+(w.maximized?' is-maximized':'')} style={{left:w.maximized?10:w.x,top:w.maximized?38:w.y,width:w.maximized?'calc(100% - 20px)':w.width,height:w.maximized?'calc(100% - 112px)':w.height,zIndex:w.z,display:w.minimized?'none':mobile?'block':'flex'}} onPointerDown={()=>focusApp(w.id)}>
+    {windows.map(w=>{const app=APPS.find(a=>a.id===w.id);if(!app)return null;const focused=active===w.id;return <section key={w.id} className={'os-window '+(focused?'is-focused':'')+(w.maximized?' is-maximized':'')} style={{left:w.maximized?0:w.x,top:w.maximized?0:w.y,width:w.maximized?'100vw':w.width,height:w.maximized?'100dvh':w.height,zIndex:w.maximized?11001:w.z,display:w.minimized?'none':mobile?'block':'flex'}} onPointerDown={()=>focusApp(w.id)}>
       <div className="os-window-titlebar" onDoubleClick={()=>toggleMaximize(w.id)} onPointerDown={e=>{if((e.target as HTMLElement).closest('button'))return;drag.current={id:w.id,dx:e.clientX-w.x,dy:e.clientY-w.y};focusApp(w.id)}} >
         <div className="os-window-controls"><button className="os-control close" onClick={()=>closeApp(w.id)} aria-label="Fechar"/><button className="os-control minimize" onClick={()=>minimizeApp(w.id)} aria-label="Minimizar"/><button className="os-control maximize" onClick={()=>toggleMaximize(w.id)} aria-label="Maximizar"/></div>
         <div className="os-window-title">{appIcon(app,'sm')}<span>{app.name}</span></div>
         <div className="os-window-actions"><button className="os-window-close" onClick={()=>closeApp(w.id)} aria-label={`Fechar ${app.name}`} title={`Fechar ${app.name}`}><X size={14}/><span>Fechar</span></button><button className="os-window-more" onClick={()=>toggleMaximize(w.id)} aria-label="Alternar tela cheia" title="Alternar tela cheia"><Maximize2 size={13}/></button></div>
       </div>
-      <iframe title={app.name} src={app.href+'?advos-window=1'} className="os-window-frame" loading={focused?'eager':'lazy'} />
-      {!w.maximized&&!mobile&&<button className="os-resize-handle" aria-label="Redimensionar janela" onPointerDown={e=>{e.stopPropagation();resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY};focusApp(w.id)}}><Grip size={13}/></button>}
+      <iframe title={app.name} src={app.href+'?advos-window=1'} className="os-window-frame" loading={focused?'eager':'lazy'} onLoad={()=>setLoadedFrames(current=>current.includes(w.id)?current:[...current,w.id])} />
+      {!loadedFrames.includes(w.id)&&<div className="os-window-loading"><span className="os-loading-mark">{appIcon(app,'sm')}</span><span>Abrindo {app.name}…</span></div>}
+      {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
-    {!mobile&&<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock">
+    {!mobile&&!windows.some(w=>w.maximized&&!w.minimized)&&<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock">
       {dock.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} onClick={()=>running(id)&&active===id?minimizeApp(id):openApp(id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(id)}}>{appIcon(app,'sm')}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
       <span className="os-dock-separator"/>
       <button className="os-dock-item" title="Todos os aplicativos" onClick={()=>setLaunchpadOpen(v=>!v)}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span className="os-dock-tooltip">Aplicativos</span></button>
