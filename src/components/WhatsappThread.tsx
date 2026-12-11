@@ -617,6 +617,7 @@ export function WhatsappThread({
   const appliedDraftRef = useRef('');
 
   const visibleItems = items || [];
+  const selectedForwardMessage = visibleItems.find((message: any) => selectedForwardIds.has(String(message?.id || '')));
   const isClosed = Boolean(conversation?.closed_at);
   const teamUserById = useMemo(() => new Map((teamUsers || []).filter((user: any) => user?.auth_user_id).map((user: any) => [String(user.auth_user_id), user])), [teamUsers]);
 
@@ -1572,8 +1573,13 @@ export function WhatsappThread({
             <div className="text-[10px] font-semibold text-slate-500">{selectedForwardIds.size} {selectedForwardIds.size === 1 ? 'mensagem selecionada' : 'mensagens selecionadas'}</div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {selectedForwardIds.size === 1 && selectedForwardMessage && <>
+              <button type="button" onClick={() => void shareMessage(selectedForwardMessage)} className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600" title="Compartilhar selecionada" aria-label="Compartilhar mensagem selecionada"><Share2 size={15}/></button>
+              <button type="button" onClick={() => void reactToMessage(selectedForwardMessage, '👍')} className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600" title="Reagir com gostei" aria-label="Reagir à mensagem selecionada">👍</button>
+              <button type="button" onClick={() => void deleteMessage(String(selectedForwardMessage.id), 'for_me')} className="grid h-9 w-9 place-items-center rounded-full border border-red-100 bg-white text-red-600" title="Apagar selecionada para mim" aria-label="Apagar mensagem selecionada"><Trash2 size={15}/></button>
+            </>}
             <button type="button" onClick={cancelForwardSelection} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] font-black text-slate-600 hover:bg-slate-50">Cancelar</button>
-            <button type="button" disabled={selectedForwardIds.size === 0 || forwardSending} onClick={() => { setForwardPickerOpen(true); }} className="rounded-lg bg-[#075e54] px-3 py-1.5 text-[10px] font-black text-white disabled:opacity-50">Continuar</button>
+            <button type="button" disabled={selectedForwardIds.size === 0 || forwardSending} onClick={() => { setForwardPickerOpen(true); }} className="rounded-lg bg-[#075e54] px-3 py-1.5 text-[10px] font-black text-white disabled:opacity-50">Encaminhar</button>
           </div>
         </div>
       )}
