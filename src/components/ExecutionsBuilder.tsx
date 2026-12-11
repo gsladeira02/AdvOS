@@ -60,13 +60,13 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
   return <div className="space-y-5">
     <section className="card p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div><p className="text-xs text-slate-500">Com 2+ parcelas atrasadas</p><p className="text-2xl font-black">{clients.length}</p></div>
+        <div><p className="text-xs text-slate-500">Com parcelas vencidas</p><p className="text-2xl font-black">{clients.length}</p></div>
         <div><p className="text-xs text-slate-500">Prontos para executar</p><p className="text-2xl font-black">{readyClients.length}</p></div>
         <div><p className="text-xs text-slate-500">Cadastro pendente</p><p className="text-2xl font-black">{incompleteCount}</p></div>
-        <div><p className="text-xs text-slate-500">Menos de 2 vencidas</p><p className="text-2xl font-black">{withoutOverdueCount}</p></div>
+        <div><p className="text-xs text-slate-500">Sem parcelas vencidas</p><p className="text-2xl font-black">{withoutOverdueCount}</p></div>
       </div>
-      {incompleteCount>0 && <p className="mt-3 text-sm text-slate-600">Todos os clientes com duas ou mais parcelas vencidas e não pagas aparecem abaixo, mesmo que ainda faltem dados para a petição. As pendências aparecem em cada cartão, com link para correção. A nacionalidade será informada como brasileiro(a); a naturalidade é opcional.</p>}
-      <p className="mt-3 text-xs text-slate-500">Data-base: {formatBRDate(today)}. Quitadas e canceladas ficam de fora. Clientes devem ter pelo menos duas parcelas já vencidas e não pagas.</p>
+      {incompleteCount>0 && <p className="mt-3 text-sm text-slate-600">Todos os clientes com pelo menos uma parcela vencida e não paga aparecem abaixo, mesmo que ainda faltem dados para a petição. As pendências aparecem em cada cartão, com link para correção. A nacionalidade será informada como brasileiro(a); a naturalidade é opcional.</p>}
+      <p className="mt-3 text-xs text-slate-500">Data-base: {formatBRDate(today)}. Quitadas e canceladas ficam de fora. Clientes devem ter pelo menos uma parcela já vencida e não paga.</p>
     </section>
     <section className="card p-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -86,7 +86,7 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
           <p>Multas dos {selectedClients.length} cliente(s): <b>{fineIsValid?formatReal(selectedFineTotal):'—'}</b></p>
         </div>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Após atingir duas parcelas vencidas, a minuta incluirá todas as parcelas restantes não pagas do cliente, vencidas ou futuras. Os juros de 5% ao mês incidem apenas pelo tempo já transcorrido de atraso; o encargo fixo de 10% é discriminado por parcela. A antecipação de parcelas futuras depende de previsão contratual ou fundamento legal aplicável.</p>
+      <p className="mt-3 text-xs text-slate-500">A partir da primeira parcela vencida, a minuta incluirá todas as parcelas restantes não pagas do cliente, vencidas ou futuras. Os juros de 5% ao mês incidem apenas pelo tempo já transcorrido de atraso; o encargo fixo de 10% é discriminado por parcela. A antecipação de parcelas futuras depende de previsão contratual ou fundamento legal aplicável.</p>
       <p className="mt-3 text-xs text-slate-500">Seleções superiores a 40 clientes geram automaticamente várias pastas, com 40 clientes por pasta, dentro do mesmo arquivo ZIP.</p>
       <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={!readyClients.length}
         onClick={()=>setSelected(allReadySelected?[]:readyClients.map(c=>c.id))}>
@@ -94,10 +94,10 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
       </button>
     </section>
     {clients.length===0 && <section className="card p-5 text-sm text-slate-600">
-      Nenhum cliente possui duas parcelas vencidas e não pagas no momento.
+      Nenhum cliente possui parcela vencida e não paga no momento.
     </section>}
     {clients.length>0 && !readyClients.length && <section className="card p-5 text-sm text-slate-600">
-      Há clientes com duas ou mais parcelas em atraso, mas todos precisam completar os dados indicados abaixo antes da geração dos documentos judiciais.
+      Há clientes com pelo menos uma parcela em atraso, mas todos precisam completar os dados indicados abaixo antes da geração dos documentos judiciais.
     </section>}
     <div className="space-y-3">
       {clients.map(client=>{
