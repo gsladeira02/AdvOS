@@ -812,3 +812,35 @@ body{
 .os-mobile-home{position:absolute;inset:34px 0 80px;overflow:auto;padding:30px 20px 24px}.os-mobile-greeting{margin-bottom:24px;color:white;text-shadow:0 1px 5px rgba(20,30,45,.3)}.os-mobile-greeting>span{font-size:13px;font-weight:850;letter-spacing:.08em}.os-mobile-greeting small{display:block;margin-top:4px;font-size:10px;opacity:.8}.os-mobile-greeting h1{margin:23px 0 2px;font-size:29px;font-weight:750;letter-spacing:-.05em}.os-mobile-greeting p{margin:0;font-size:12px;opacity:.9}.os-mobile-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 9px}.os-mobile-app{font-size:10px}.os-mobile-app .os-app-icon{width:55px;height:55px;border-radius:16px}.os-mobile-dock{position:absolute;z-index:9000;bottom:10px;left:12px;right:12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:9px 5px;border:1px solid rgba(255,255,255,.6);border-radius:22px;background:rgba(248,250,253,.55);backdrop-filter:blur(24px)}.os-mobile-dock>button{display:flex;align-items:center;flex-direction:column;gap:3px;color:#344054;font-size:9px;font-weight:700}.os-mobile-dock .os-app-icon-sm{width:42px;height:42px;border-radius:13px}
 @media(max-width:760px){.os-menubar{height:34px;padding:0 10px}.os-menu-left{gap:8px}.os-menu-item,.os-menu-divider,.os-active-name{display:none}.os-menubar-app{font-size:11px}.os-menu-right{gap:9px}.os-clock{font-size:9px}.os-user-chip>span:last-of-type{display:none}.os-window{position:absolute!important;inset:34px 0 0!important;width:100%!important;height:calc(100% - 34px)!important;min-width:0;min-height:0;border:0;border-radius:0!important;box-shadow:none!important}.os-window-titlebar{height:43px}.os-window-frame{height:calc(100% - 43px)}.os-window-more,.os-resize-handle{display:none}.os-mobile-home{inset:34px 0 86px;padding:23px 14px}.os-mobile-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 4px}.os-mobile-app{padding:5px 1px;font-size:9px}.os-mobile-app .os-app-icon{width:49px;height:49px;border-radius:14px}.os-mobile-dock{bottom:7px;left:9px;right:9px}.os-mobile-dock .os-app-icon-sm{width:38px;height:38px}.os-launchpad-backdrop{inset:34px 0 0;padding:10px}.os-launchpad{width:100%;max-height:90%;padding:16px;border-radius:18px}.os-launchpad-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 4px}.os-launchpad-grid .os-app-icon{width:48px;height:48px}.os-popover{right:8px;top:40px;width:min(290px,calc(100vw - 16px))}.os-statusline{display:none}}
 @media(prefers-reduced-motion:reduce){.os-dock-item,.os-window,.os-app-icon{transition:none!important}.os-dock-item:hover{transform:none!important}}
+
+
+/* ADV-OS desktop refinement — fullscreen windows, edge resizing and clean launch */
+.advos-os:before{display:none!important}
+.advos-os{background:#f5f6f8!important}
+.os-desktop,.os-mobile-home,.os-desktop-brand,.os-desktop-icons,.os-desktop-hint{display:none!important}
+.os-statusline{display:none!important}
+.os-window.is-maximized{inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100dvh!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.os-window.is-maximized .os-window-titlebar{border-radius:0!important}
+.os-window-loading{position:absolute;inset:43px 0 0;z-index:3;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#f7f7f8;color:#667085;font-size:12px;font-weight:650}
+.os-window-loading .os-app-icon{width:44px;height:44px;border-radius:13px}
+.os-window-frame{position:relative;z-index:1}
+.os-resize-edge{position:absolute;z-index:5;touch-action:none}
+.os-resize-n,.os-resize-s{left:9px;right:9px;height:7px;cursor:ns-resize}
+.os-resize-n{top:-2px}.os-resize-s{bottom:-2px}
+.os-resize-e,.os-resize-w{top:9px;bottom:9px;width:7px;cursor:ew-resize}
+.os-resize-e{right:-2px}.os-resize-w{left:-2px}
+.os-resize-ne,.os-resize-nw,.os-resize-se,.os-resize-sw{width:14px;height:14px}
+.os-resize-ne{top:-2px;right:-2px;cursor:nesw-resize}
+.os-resize-nw{top:-2px;left:-2px;cursor:nwse-resize}
+.os-resize-se{right:-2px;bottom:-2px;cursor:nwse-resize}
+.os-resize-sw{left:-2px;bottom:-2px;cursor:nesw-resize}
+.os-window.is-maximized .os-window-loading{inset:43px 0 0}
+.os-dock-wrap{z-index:9000}
+.whatsapp-main-tab{color:#475467!important;background:transparent!important;font-weight:750!important}
+.whatsapp-main-tab:hover{background:#f1f5f9!important;color:#1f2937!important}
+.whatsapp-main-tab.is-active{background:#fff!important;color:#172033!important;box-shadow:0 1px 5px rgba(15,23,42,.13)!important}
+@media(max-width:760px){
+ .os-window.is-maximized{inset:0!important;width:100vw!important;height:100dvh!important}
+ .os-window-loading{inset:43px 0 0}
+ .os-resize-edge{display:none!important}
+}
