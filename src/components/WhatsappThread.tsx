@@ -611,6 +611,8 @@ export function WhatsappThread({
   const recorderChunksRef = useRef<BlobPart[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef(0);
+  const messagePressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const threadLoadingRef = useRef(false);
   const appliedDraftRef = useRef('');
 
@@ -1595,7 +1597,7 @@ export function WhatsappThread({
                       </span>
                     </div>
                   )}
-                  <div onClick={() => forwardSelectionMode && toggleForwardSelection(message)} className={`group flex ${outbound ? 'justify-end' : 'justify-start'} ${forwardSelectionMode ? 'cursor-pointer' : ''}`}>
+                  <div onClick={() => { if (longPressTriggeredRef.current) { longPressTriggeredRef.current = false; return; } if (forwardSelectionMode) toggleForwardSelection(message); }} onContextMenu={(event) => { if (!forwardSelectionMode) { event.preventDefault(); startForwardSelection(message); } }} onTouchStart={() => { if (messagePressTimerRef.current) clearTimeout(messagePressTimerRef.current); messagePressTimerRef.current = setTimeout(() => { longPressTriggeredRef.current = true; startForwardSelection(message); }, 520); }} onTouchEnd={() => { if (messagePressTimerRef.current) clearTimeout(messagePressTimerRef.current); messagePressTimerRef.current = null; }} onTouchMove={() => { if (messagePressTimerRef.current) clearTimeout(messagePressTimerRef.current); messagePressTimerRef.current = null; }} className={`group flex select-none ${outbound ? 'justify-end' : 'justify-start'} ${forwardSelectionMode ? 'cursor-pointer' : ''}`}>
                   <div className={`relative max-w-[78%] rounded-2xl px-3 py-2 text-[12px] shadow-sm ${outbound ? 'rounded-tr-sm bg-[#dcf8c6] text-slate-900' : 'rounded-tl-sm border border-black/5 bg-white text-slate-900'} ${selectedForwardIds.has(String(message.id)) ? 'ring-2 ring-[#075e54] ring-offset-1' : ''}`}>
                     {forwardSelectionMode && (
                       <div className="absolute -left-7 top-2 z-30 grid h-5 w-5 place-items-center rounded-full border-2 border-white bg-white shadow">
@@ -1604,7 +1606,7 @@ export function WhatsappThread({
                         </div>
                       </div>
                     )}
-                    {!forwardSelectionMode && <div className={`absolute top-1 flex items-center gap-1 md:hidden md:group-hover:flex ${outbound ? '-left-[72px]' : '-right-[72px]'}`}>
+                    {!forwardSelectionMode && <div className={`absolute top-1 hidden items-center gap-1 md:flex md:opacity-0 md:transition-opacity md:group-hover:opacity-100 ${outbound ? '-left-[72px]' : '-right-[72px]'}`}>
                       <button type="button" onClick={(event) => { event.stopPropagation(); startForwardSelection(message); }} className="grid h-6 w-6 place-items-center rounded-full bg-white text-slate-700 shadow hover:bg-slate-50" title="Selecionar mensagens para encaminhar"><Forward size={12} /></button><button type="button" onClick={(event) => { event.stopPropagation(); void shareMessage(message); }} className="grid h-6 w-6 place-items-center rounded-full bg-white text-slate-700 shadow hover:bg-slate-50" title="Compartilhar mensagem"><Share2 size={12} /></button>
                       <button type="button" onClick={() => setReactionOpenId(reactionOpenId === message.id ? null : String(message.id))} className="grid h-6 w-6 place-items-center rounded-full bg-white text-slate-700 shadow hover:bg-slate-50" title="Reagir">
                         <Smile size={12} />
