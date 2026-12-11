@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { unzipSync, zipSync } from 'fflate';
 import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, type ExecutionClient, type ExecutionInstallment } from '@/lib/executionShared';
 
 export function ExecutionsBuilder({clients, installments, today, incompleteCount, withoutOverdueCount}: {
@@ -13,6 +14,8 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
   const [confirmed,setConfirmed] = useState(false);
   const [accelerationConfirmed,setAccelerationConfirmed] = useState(false);
   const [busy,setBusy] = useState(false);
+  const [progress,setProgress] = useState(0);
+  const [progressLabel,setProgressLabel] = useState('');
   const [message,setMessage] = useState('');
   const rowsByClient=useMemo(()=>{
     const map = new Map<string,ExecutionInstallment[]>();
@@ -48,17 +51,34 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
     if (!fineIsValid) return setMessage('Informe um valor válido de multa contratual (de R$ 0,00 a R$ 10.000.000,00).');
     try {
       const selections=selectedClients.map(c=>({clientId:c.id}));
-      setBusy(true);
-      const response=await fetch('/api/executions/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({selections,additionalFineCents:globalFineCents,confirmed:true,accelerationConfirmed:hasFuture?accelerationConfirmed:false})});
-      if(!response.ok){const x=await response.json().catch(()=>({}));throw Error(x.error||'Falha ao gerar documentos.');}
-      const blob=await response.blob();
+      setBusy(true);setProgress(0);setProgressLabel('Preparando os documentos…');
+      const combined:Record<string,Uint8Array>={};
+      const batches=Array.from({length:Math.ceil(selections.length/10)},(_,i)=>selections.slice(i*10,(i+1)*10));
+      for(let index=0;index<batches.length;index++){
+        const response=await fetch('/api/executions/generate',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({selections:batches[index],additionalFineCents:globalFineCents,confirmed:true,accelerationConfirmed:hasFuture?accelerationConfirmed:false})});
+        if(!response.ok){const x=await response.json().catch(()=>({}));throw Error(x.error||'Falha ao gerar documentos.');}
+        const zipBytes=new Uint8Array(await response.arrayBuffer());
+        const files=unzipSync(zipBytes);
+        const folder='Execucoes Judiciais/Pasta '+String(index+1).padStart(2,'0')+'/';
+        for(const [path,data] of Object.entries(files)){
+          const filename=path.split('/').pop()||path;
+          combined[folder+filename]=data;
+        }
+        const done=Math.min((index+1)*10,selections.length);
+        setProgress(Math.round(done/selections.length*100));
+        setProgressLabel(`Gerados ${done} de ${selections.length} clientes`);
+      }
+      setProgressLabel('Compactando os arquivos…');
+      const finalZip=zipSync(combined,{level:6});
+      const blob=new Blob([finalZip],{type:'application/zip'});
       const url=URL.createObjectURL(blob);
       const link=document.createElement('a');
       link.href=url; link.download='Execucoes Judiciais - '+today+'.zip';document.body.appendChild(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      setMessage('ZIP com DOCX e PDF de todos os clientes selecionados gerado. Revise antes do protocolo.');
-    }catch(err:any){setMessage(String(err?.message||err));}finally{setBusy(false);}
+      setProgress(100);setProgressLabel('Concluído');
+      setMessage('Documentos gerados. Revise os arquivos antes do protocolo.');
+    }catch(err:any){setMessage(String(err?.message||err));setProgressLabel('');}finally{setBusy(false);}
   }
 
   return <div className="space-y-5">
@@ -69,7 +89,6 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
         <div><p className="text-xs text-slate-500">Cadastro pendente</p><p className="text-2xl font-black">{incompleteCount}</p></div>
         <div><p className="text-xs text-slate-500">Sem parcelas vencidas</p><p className="text-2xl font-black">{withoutOverdueCount}</p></div>
       </div>
-      {incompleteCount>0 && <p className="mt-3 text-sm text-slate-600">Todos os clientes com pelo menos uma parcela vencida e não paga aparecem abaixo, mesmo que ainda faltem dados para a petição. As pendências aparecem em cada cartão, com link para correção. A nacionalidade será informada como brasileiro(a); a naturalidade é opcional.</p>}
       <p className="mt-3 text-xs text-slate-500">Data-base: {formatBRDate(today)}. Quitadas e canceladas ficam de fora. Clientes devem ter pelo menos uma parcela já vencida e não paga.</p>
     </section>
     <section className="card p-5">
@@ -90,8 +109,6 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
           <p>Multas dos {selectedClients.length} cliente(s): <b>{fineIsValid?formatReal(selectedFineTotal):'—'}</b></p>
         </div>
       </div>
-      <p className="mt-3 text-xs text-slate-500">A partir da primeira parcela vencida, a minuta incluirá todas as parcelas restantes não pagas do cliente, vencidas ou futuras. Os juros de 5% ao mês incidem apenas pelo tempo já transcorrido de atraso; o encargo fixo de 10% é discriminado por parcela. A antecipação de parcelas futuras depende de previsão contratual ou fundamento legal aplicável.</p>
-      <p className="mt-3 text-xs text-slate-500">Seleções superiores a 40 clientes geram automaticamente várias pastas, com 40 clientes por pasta, dentro do mesmo arquivo ZIP.</p>
       <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={!visibleReadyClients.length}
         onClick={()=>setSelected(current=>allVisibleReadySelected?current.filter(id=>!visibleReadyClients.some(c=>c.id===id)):Array.from(new Set([...current,...visibleReadyClients.map(c=>c.id)])))}>
         {allVisibleReadySelected?'Desmarcar resultados':'Selecionar resultados prontos'}
@@ -153,6 +170,7 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
       <button type="button" className="btn btn-primary" disabled={busy||!fineIsValid||!confirmed||(hasFuture&&!accelerationConfirmed)||selected.length===0} onClick={()=>void download()}>
         {busy?'Gerando arquivos...':'Baixar um ZIP com DOCX e PDF de todos os selecionados'}
       </button>
+      {busy && <div className="space-y-2" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs font-semibold text-slate-600"><span>{progressLabel}</span><span>{progress}%</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{width:progress+'%'}}/></div></div>}
       {message && <p className="text-sm text-slate-700" role="status">{message}</p>}
       <p className="text-xs text-slate-500">Cada cliente terá um DOCX e um PDF. A partir de 41 clientes, o ZIP terá duas pastas de até 40; a cada novo grupo de 40 será criada mais uma pasta.</p>
     </section>
