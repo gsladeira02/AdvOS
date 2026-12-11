@@ -837,8 +837,8 @@ body{
 .os-window.is-maximized .os-window-loading{inset:43px 0 0}
 .os-dock-wrap{z-index:9000}
 .whatsapp-main-tab{color:#475467!important;background:transparent!important;font-weight:750!important}
-.whatsapp-main-tab:hover{background:#f1f5f9!important;color:#1f2937!important}
-.whatsapp-main-tab.is-active{background:#fff!important;color:#172033!important;box-shadow:0 1px 5px rgba(15,23,42,.13)!important}
+.whatsapp-main-tab:hover{background:#f1f5f9!important;color:#166534!important}
+.whatsapp-main-tab.is-active{background:#dcfce7!important;color:#166534!important;box-shadow:0 1px 5px rgba(22,101,52,.14)!important}
 @media(max-width:760px){
  .os-window.is-maximized{inset:0!important;width:100vw!important;height:100dvh!important}
  .os-window-loading{inset:43px 0 0}
