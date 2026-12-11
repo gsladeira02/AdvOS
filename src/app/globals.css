@@ -658,3 +658,16 @@ h1,h2,h3{letter-spacing:-.015em!important}.label{font-size:.66rem!important;colo
   .whatsapp-message-scroll .group:active{opacity:.92}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Filtros transversais — chips e painéis com hierarquia inspirada no Airbnb. */
+.status-filter-row{gap:7px!important}
+.status-filter-chip{min-height:34px;border-radius:999px!important;padding:7px 13px!important;font-size:10px!important;font-weight:750!important;transition:all .18s var(--motion-fast)}
+.status-filter-chip:not(.is-active):hover{border-color:#98a2b3!important;background:#fff!important;color:#172033!important}
+.mobile-filter-disclosure>summary{height:40px!important;border-radius:999px!important;padding:0 13px!important;font-size:10px!important;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+.mobile-filter-panel{border-color:#e5e7eb!important;border-radius:18px!important;padding:14px!important;box-shadow:0 18px 48px rgba(15,23,42,.16)!important}
+@media(max-width:760px){
+  .mobile-filter-disclosure[open]::before{content:"";position:fixed;inset:0;z-index:39;background:rgba(15,23,42,.34);backdrop-filter:blur(4px)}
+  .mobile-filter-disclosure[open] .mobile-filter-panel{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:40;width:100%;max-height:min(78dvh,720px);overflow:auto;gap:12px;border:1px solid rgba(255,255,255,.8);border-radius:24px 24px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -16px 60px rgba(15,23,42,.18)!important;animation:advos-sheet-in .26s var(--motion-spring) both}
+  .mobile-filter-panel .input,.mobile-filter-panel select{min-height:46px!important;border-radius:12px!important;font-size:13px!important}
+}
