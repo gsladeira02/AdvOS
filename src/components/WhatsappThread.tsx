@@ -1342,7 +1342,7 @@ export function WhatsappThread({
       setShortcutOpen(false);
       setEmojiOpen(false);
       setStickerOpen(false);
-      setFeedback(file ? 'Arquivo enviado.' : 'Mensagem enviada.');
+      setFeedback(file ? 'Arquivo enviado.' : null);
       onSent?.(result?.conversationId || conversation?.id);
       window.dispatchEvent(new Event('advos:whatsapp-refresh'));
       window.setTimeout(() => refreshThreadMessages(true), 250);
