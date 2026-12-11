@@ -818,13 +818,13 @@ export function WhatsappCentralClient({
             <div className="mt-2 rounded-xl bg-slate-100 px-3 py-2 text-[9px] font-bold text-slate-600">Atendimentos concluídos</div>
           ) : activeDepartment === 'atendimento' ? (
             <div className="mt-2 grid grid-cols-3 rounded-full bg-[#e2e8e5] p-1 text-[9px] font-black text-slate-600">
-              <button type="button" onClick={() => setActiveTab('conversas')} className={`inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'conversas' ? 'bg-white text-[#075e54] shadow-sm' : 'hover:bg-white/50'}`}>
+              <button type="button" onClick={() => setActiveTab('conversas')} className={`whatsapp-main-tab inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'conversas' ? 'is-active' : ''}`}>
                 <MessageCircle size={11} /> Conversas <span className="text-[8px] opacity-70">{conversationCount}</span>
               </button>
-              <button type="button" onClick={() => setActiveTab('leads')} className={`inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'leads' ? 'bg-white text-amber-700 shadow-sm' : 'hover:bg-white/50'}`}>
+              <button type="button" onClick={() => setActiveTab('leads')} className={`whatsapp-main-tab inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'leads' ? 'is-active' : ''}`}>
                 {leadPlural} <span className="text-[8px] opacity-70">{leadCount}</span>
               </button>
-              <button type="button" onClick={() => setActiveTab('contatos')} className={`inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'contatos' ? 'bg-white text-[#075e54] shadow-sm' : 'hover:bg-white/50'}`}>
+              <button type="button" onClick={() => setActiveTab('contatos')} className={`whatsapp-main-tab inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 transition ${activeTab === 'contatos' ? 'is-active' : ''}`}>
                 <Users size={11} /> Contatos <span className="text-[8px] opacity-70">{contactCount}</span>
               </button>
             </div>
