@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { renderMessageTemplate } from '@/lib/messageTemplates';
 import { whatsappShareUrl, whatsappUrl } from '@/lib/whatsapp';
+import { messageSentNotification } from '@/lib/messageNotifications';
 import Link from 'next/link';
 
 export type ChargeTemplateOption = {
@@ -53,6 +54,7 @@ export function FinanceWhatsappCharge(props: {
   const [selectedId, setSelectedId] = useState(templates[0]?.id || '');
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const selectedTemplate = useMemo(() => {
     return templates.find((template) => template.id === selectedId) || templates[0];
@@ -108,8 +110,10 @@ escritorio: props.firmName || 'escritório',
       setFeedback('Este modelo ainda não tem nome de template oficial da Meta. Cadastre em Modelos de mensagem → Template Meta.');
       return;
     }
+    if (sending) return;
     setSending(true);
     setFeedback(null);
+    setSuccessMessage(null);
     try {
       const response = await fetch('/api/whatsapp/send', {
         method: 'POST',
@@ -126,9 +130,8 @@ escritorio: props.firmName || 'escritório',
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível enviar o template oficial.');
-      const metaId = String(result?.externalId || result?.message?.external_id || '').trim();
       setFeedback(null);
-      window.alert(`Mensagem enviada com sucesso pela API oficial do WhatsApp.${metaId ? `\n\nID da mensagem Meta: ${metaId}` : ''}`);
+      setSuccessMessage(messageSentNotification('cobrancas', props.clientName));
       setOpen(false);
     } catch (error: any) {
       setFeedback(error?.message || 'Erro ao enviar template oficial pela Meta.');
@@ -220,6 +223,20 @@ escritorio: props.firmName || 'escritório',
                 Abrir no WhatsApp Web
               </a>
             </div>
+          </div>
+        </div>
+      )}
+      {successMessage && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Mensagem enviada">
+          <button type="button" className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" aria-label="Fechar confirmação" onClick={() => setSuccessMessage(null)} />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[#eee4d4] bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <p className="mt-4 text-sm font-bold text-slate-900">{successMessage}</p>
+            <button type="button" className="btn btn-primary mt-5 w-full justify-center" onClick={() => setSuccessMessage(null)}>Fechar</button>
           </div>
         </div>
       )}
