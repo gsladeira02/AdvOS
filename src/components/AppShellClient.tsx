@@ -52,11 +52,27 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const [search,setSearch]=useState('');
   const [wallpaper,setWallpaper]=useState('aurora');
   const [wallpaperImage,setWallpaperImage]=useState('');
+  const [whatsappUnread,setWhatsappUnread]=useState(0);
   const drag=useRef<{id:string;dx:number;dy:number}|null>(null);
   const resize=useRef<ResizeState|null>(null);
   const [loadedFrames,setLoadedFrames]=useState<string[]>([]);
   const activeApp=APPS.find(a=>a.id===active)||APPS.find(a=>a.href===pathname)||APPS[0];
 
+  useEffect(()=>{
+    let mounted=true;
+    const refreshWhatsappUnread=async()=>{
+      try{
+        const response=await fetch('/api/whatsapp/dashboard',{cache:'no-store'});
+        if(!response.ok)return;
+        const payload=await response.json();
+        if(mounted&&payload?.ok)setWhatsappUnread(Math.max(0,Number(payload?.dashboard?.conversations?.unreadMessages||0)));
+      }catch{}
+    };
+    refreshWhatsappUnread();
+    const timer=window.setInterval(refreshWhatsappUnread,15000);
+    window.addEventListener('focus',refreshWhatsappUnread);
+    return()=>{mounted=false;window.clearInterval(timer);window.removeEventListener('focus',refreshWhatsappUnread)};
+  },[]);
   useEffect(()=>{
     setWindowMode(new URLSearchParams(window.location.search).get('advos-window')==='1');
     const mq=window.matchMedia('(max-width: 760px)');
@@ -140,12 +156,12 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     </section>})}
 
     {!mobile&&!windows.some(w=>w.maximized&&!w.minimized)&&<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock">
-      {dock.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} onClick={()=>running(id)&&active===id?minimizeApp(id):openApp(id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(id)}}>{appIcon(app,'sm')}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
+      {dock.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} onClick={()=>running(id)&&active===id?minimizeApp(id):openApp(id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(id)}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
       <span className="os-dock-separator"/>
       <button className="os-dock-item" title="Todos os aplicativos" onClick={()=>setLaunchpadOpen(v=>!v)}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span className="os-dock-tooltip">Aplicativos</span></button>
     </div></nav>}
 
-    {mobile&&<nav className="os-mobile-dock" aria-label="Dock"><button onClick={()=>{setWindows([]);setActive('')}}>{appIcon(APPS[0],'sm')}<span>Início</span></button>{['clientes','whatsapp','cobrancas'].map(id=>{const app=APPS.find(a=>a.id===id)!;return <button key={id} onClick={()=>openApp(id)}>{appIcon(app,'sm')}<span>{app.name}</span></button>})}<button onClick={()=>setLaunchpadOpen(true)}>{appIcon({id:'all',name:'Apps',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span>Apps</span></button></nav>}
+    {mobile&&<nav className="os-mobile-dock" aria-label="Dock"><button onClick={()=>{setWindows([]);setActive('')}}>{appIcon(APPS[0],'sm')}<span>Início</span></button>{['clientes','whatsapp','cobrancas'].map(id=>{const app=APPS.find(a=>a.id===id)!;return <button key={id} onClick={()=>openApp(id)}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span>{app.name}</span></button>})}<button onClick={()=>setLaunchpadOpen(true)}>{appIcon({id:'all',name:'Apps',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span>Apps</span></button></nav>}
 
     {launchpadOpen&&<div className="os-launchpad-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setLaunchpadOpen(false)}}><section className="os-launchpad"><div className="os-launchpad-head"><div><small>ADV-OS</small><h2>Aplicativos</h2></div><button onClick={()=>setLaunchpadOpen(false)} aria-label="Fechar"><X size={18}/></button></div><label className="os-app-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aplicativos..."/></label><div className="os-launchpad-grid">{filteredApps.filter(a=>isAdmin||!['asaas','integracoes'].includes(a.id)).map(app=><button key={app.id} onClick={()=>openApp(app.id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(app.id)}}>{appIcon(app)}<span>{app.name}</span>{dock.includes(app.id)&&<small>★ Favorito</small>}</button>)}</div><p className="os-launchpad-tip">Clique com o botão direito em um item do Dock para adicionar ou remover dos favoritos.</p></section></div>}
 
