@@ -852,29 +852,32 @@ export function WhatsappCentralClient({
               )}
             </div>
 
+            {activeTab !== 'contatos' && (
+              <div className="whatsapp-quick-filters mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button type="button" className={`whatsapp-filter-chip ${readStatusFilter === 'unread' ? 'is-active' : ''}`} onClick={() => setReadStatusFilter(readStatusFilter === 'unread' ? 'all' : 'unread')}>Não lidas</button>
+                <button type="button" className={`whatsapp-filter-chip ${assigneeFilter === 'mine' ? 'is-active' : ''}`} onClick={() => setAssigneeFilter(assigneeFilter === 'mine' ? 'all' : 'mine')}>Minhas</button>
+                {activeTab === 'conversas' && <button type="button" className={`whatsapp-filter-chip ${contactTypeFilter === 'leads' ? 'is-active' : ''}`} onClick={() => setContactTypeFilter(contactTypeFilter === 'leads' ? 'all' : 'leads')}>Leads</button>}
+                {activeTab === 'conversas' && <button type="button" className={`whatsapp-filter-chip ${contactTypeFilter === 'clients' ? 'is-active' : ''}`} onClick={() => setContactTypeFilter(contactTypeFilter === 'clients' ? 'all' : 'clients')}>Clientes</button>}
+                <button type="button" className={`whatsapp-filter-chip ${assigneeFilter === 'unassigned' ? 'is-active' : ''}`} onClick={() => setAssigneeFilter(assigneeFilter === 'unassigned' ? 'all' : 'unassigned')}>Sem responsável</button>
+              </div>
+            )}
+
             {filterOpen && activeTab !== 'contatos' && (
-              <div className="whatsapp-filter-panel absolute right-0 top-[calc(100%+6px)] z-50 w-full rounded-xl border border-[#d6ddd6] bg-white p-2 shadow-xl">
-                <div className="mb-2 flex items-center justify-between gap-2"><b className="text-[9px] uppercase tracking-wide text-slate-500">Filtros</b><div className="flex items-center gap-2">{activeFilterCount > 0 && <button type="button" onClick={clearOperationalFilters} className="inline-flex items-center gap-1 text-[9px] font-black text-red-600 hover:text-red-700"><X size={9}/>Limpar</button>}<button type="button" onClick={() => setFilterOpen(false)} className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Fechar filtros"><X size={12}/></button></div></div>
-                <div className="grid gap-1.5">
-                  {activeTab === 'conversas' && <select value={contactTypeFilter} onChange={(event) => setContactTypeFilter(event.target.value as 'all' | 'leads' | 'clients' | 'unregistered')} className="input whatsapp-filter-control" aria-label="Filtrar por tipo de contato"><option value="all">Todos os contatos</option><option value="leads">Somente leads</option><option value="clients">Somente clientes</option><option value="unregistered">Sem cadastro</option></select>}
-                  <select value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por responsável">
-                    <option value="all">Todos os responsáveis</option>
-                    <option value="mine">Minhas conversas</option>
-                    <option value="unassigned">Sem responsável</option>
-                    {activeTeamUsers.map((user: any) => <option key={user.auth_user_id} value={user.auth_user_id}>{user.full_name || user.email}</option>)}
-                  </select>
-                  <select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por tag">
-                    <option value="">Todas as tags</option>
-                    {(tagCatalog || []).filter((tag: any) => tag.active !== false).map((tag: any) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
-                  </select>
-                  {leadFiltersVisible && <select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por etapa do lead"><option value="">Todas as etapas</option>{(leadStages || []).filter((stage: any) => stage.active !== false).map((stage: any) => <option key={stage.stage_key} value={stage.stage_key}>{stage.name}</option>)}</select>}
-                  {leadFiltersVisible && <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por origem do lead"><option value="">Todas as origens</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select>}
-                  <select value={readStatusFilter} onChange={(event) => setReadStatusFilter(event.target.value as 'all' | 'read' | 'unread')} className="input whatsapp-filter-control" aria-label="Filtrar por status de leitura">
-                    <option value="all">Todas as mensagens</option>
-                    <option value="read">Lidas</option>
-                    <option value="unread">Não lidas</option>
-                  </select>
-                </div>
+              <div className="whatsapp-filter-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setFilterOpen(false); }}>
+                <section className="whatsapp-filter-panel" role="dialog" aria-modal="true" aria-label="Filtros de conversas">
+                  <div className="whatsapp-filter-heading"><div><span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Personalizar busca</span><h3 className="mt-1 text-lg font-black text-slate-900">Filtros</h3></div><button type="button" onClick={() => setFilterOpen(false)} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200" aria-label="Fechar filtros"><X size={16}/></button></div>
+                  <div className="whatsapp-filter-section"><div className="whatsapp-filter-section-title">Pessoas e atendimento</div>
+                    {activeTab === 'conversas' && <label className="whatsapp-filter-field"><span>Tipo de contato</span><select value={contactTypeFilter} onChange={(event) => setContactTypeFilter(event.target.value as 'all' | 'leads' | 'clients' | 'unregistered')} className="input whatsapp-filter-control" aria-label="Filtrar por tipo de contato"><option value="all">Todos os contatos</option><option value="leads">Somente leads</option><option value="clients">Somente clientes</option><option value="unregistered">Sem cadastro</option></select></label>}
+                    <label className="whatsapp-filter-field"><span>Responsável</span><select value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por responsável"><option value="all">Todos os responsáveis</option><option value="mine">Minhas conversas</option><option value="unassigned">Sem responsável</option>{activeTeamUsers.map((user: any) => <option key={user.auth_user_id} value={user.auth_user_id}>{user.full_name || user.email}</option>)}</select></label>
+                  </div>
+                  <div className="whatsapp-filter-section"><div className="whatsapp-filter-section-title">Classificação</div>
+                    <label className="whatsapp-filter-field"><span>Etiqueta</span><select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por tag"><option value="">Todas as tags</option>{(tagCatalog || []).filter((tag: any) => tag.active !== false).map((tag: any) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></label>
+                    {leadFiltersVisible && <label className="whatsapp-filter-field"><span>Etapa do lead</span><select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por etapa do lead"><option value="">Todas as etapas</option>{(leadStages || []).filter((stage: any) => stage.active !== false).map((stage: any) => <option key={stage.stage_key} value={stage.stage_key}>{stage.name}</option>)}</select></label>}
+                    {leadFiltersVisible && <label className="whatsapp-filter-field"><span>Origem</span><select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} className="input whatsapp-filter-control" aria-label="Filtrar por origem do lead"><option value="">Todas as origens</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></label>}
+                  </div>
+                  <div className="whatsapp-filter-section"><div className="whatsapp-filter-section-title">Status da conversa</div><label className="whatsapp-filter-field"><span>Leitura</span><select value={readStatusFilter} onChange={(event) => setReadStatusFilter(event.target.value as 'all' | 'read' | 'unread')} className="input whatsapp-filter-control" aria-label="Filtrar por status de leitura"><option value="all">Todas as mensagens</option><option value="read">Lidas</option><option value="unread">Não lidas</option></select></label></div>
+                  <div className="whatsapp-filter-footer"><button type="button" onClick={clearOperationalFilters} className="text-sm font-bold text-slate-600 underline underline-offset-4">Limpar tudo</button><button type="button" onClick={() => setFilterOpen(false)} className="rounded-full bg-[#172033] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#29364c]">Mostrar resultados</button></div>
+                </section>
               </div>
             )}
           </div>
