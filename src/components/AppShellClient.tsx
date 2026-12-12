@@ -93,7 +93,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       if(found){setActive(id);setNextZ(z=>z+1);return current.map(w=>w.id===id?{...w,minimized:false,z:nextZ+1}:w)}
       const offset=current.length%7;
       setNextZ(z=>z+1);
-      return [...current,{id,x:Math.max(18,92+offset*28),y:Math.max(42,62+offset*22),width:Math.min(1120,window.innerWidth-90),height:Math.min(760,window.innerHeight-150),minimized:false,maximized:false,z:nextZ+1}];
+      return [...current,{id,x:id==='whatsapp'?12:Math.max(18,92+offset*28),y:id==='whatsapp'?40:Math.max(42,62+offset*22),width:id==='whatsapp'?Math.min(1120,Math.max(360,window.innerWidth-24)):Math.min(1120,window.innerWidth-90),height:id==='whatsapp'?Math.max(320,window.innerHeight-78):Math.min(760,window.innerHeight-150),minimized:false,maximized:false,z:nextZ+1}];
     });
     setActive(id);setLaunchpadOpen(false);
   },[nextZ]);
