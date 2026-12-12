@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { getCurrentProfile, isAdminRole } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { LogoutButton } from '@/components/LogoutButton';
-import { SessionSecurityGuard } from '@/components/SessionSecurityGuard';
 import { DesktopNavigation, MobileMoreMenu, MobileNavigation } from '@/components/AppNavigation';
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
@@ -20,7 +19,6 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="page-shell">
-      <SessionSecurityGuard />
       <div className="desktop-grid grid min-h-[100dvh] md:grid-cols-[204px_minmax(0,1fr)]">
         <aside className="sidebar sticky top-0 hidden h-screen min-w-0 flex-col border-r border-[#e8e2d8] bg-white/95 px-3 py-3.5 shadow-[10px_0_30px_rgba(15,23,42,.025)] backdrop-blur md:flex">
           <Link href="/app/dashboard" title={`AdvOS — ${firmName}`} className="brand-block mb-3 flex h-11 items-center overflow-hidden rounded-[14px] bg-white shadow-sm">
