@@ -102,11 +102,28 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const focusApp=(id:string)=>{setActive(id);setNextZ(z=>z+1);setWindows(current=>current.map(w=>w.id===id?{...w,minimized:false,z:nextZ+1}:w))};
   const toggleMaximize=(id:string)=>setWindows(current=>current.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
   const toggleFavorite=(id:string)=>setDock(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+  const resizeAt=(clientX:number,clientY:number)=>{
+    const r=resize.current;if(!r)return;
+    const dx=clientX-r.startX,dy=clientY-r.startY;
+    setWindows(current=>current.map(w=>{
+      if(w.id!==r.id||w.maximized)return w;
+      let x=r.x,y=r.y,width=r.w,height=r.h;
+      if(r.edge.includes('e'))width=clamp(r.w+dx,360,window.innerWidth-r.x);
+      if(r.edge.includes('s'))height=clamp(r.h+dy,260,window.innerHeight-r.y);
+      if(r.edge.includes('w')){width=clamp(r.w-dx,360,r.w+r.x);x=r.x+(r.w-width)}
+      if(r.edge.includes('n')){height=clamp(r.h-dy,260,r.h+r.y);y=r.y+(r.h-height)}
+      return {...w,x,y,width,height};
+    }));
+  };
   const onPointerMove=(event:React.PointerEvent)=>{
     if(drag.current){const {id,dx,dy}=drag.current;setWindows(current=>current.map(w=>w.id===id&&!w.maximized?{...w,x:clamp(event.clientX-dx,0,window.innerWidth-180),y:clamp(event.clientY-dy,28,window.innerHeight-100)}:w))}
-    if(resize.current){const r=resize.current;const dx=event.clientX-r.startX,dy=event.clientY-r.startY;setWindows(current=>current.map(w=>{if(w.id!==r.id||w.maximized)return w;let x=r.x,y=r.y,width=r.w,height=r.h;if(r.edge.includes('e'))width=clamp(r.w+dx,360,window.innerWidth-r.x);if(r.edge.includes('s'))height=clamp(r.h+dy,260,window.innerHeight-r.y);if(r.edge.includes('w')){width=clamp(r.w-dx,360,r.w+r.x);x=r.x+(r.w-width)}if(r.edge.includes('n')){height=clamp(r.h-dy,260,r.h+r.y);y=r.y+(r.h-height)}return {...w,x,y,width,height}}))}
+    if(resize.current)resizeAt(event.clientX,event.clientY);
   };
-  const stopPointer=()=>{drag.current=null;resize.current=null};
+  const stopPointer=(event:React.PointerEvent)=>{
+    // Registra a posição exata do último movimento antes de encerrar o redimensionamento.
+    if(event.type==='pointerup'&&resize.current)resizeAt(event.clientX,event.clientY);
+    drag.current=null;resize.current=null;
+  };
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       if(e.altKey&&e.key==='Tab'){e.preventDefault();const open=windows.filter(w=>!w.minimized).sort((a,b)=>b.z-a.z);if(open.length){const i=open.findIndex(w=>w.id===active);focusApp(open[(i+1)%open.length].id)}}
@@ -152,7 +169,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       </div>
       <iframe title={app.name} src={app.href+'?advos-window=1'} className="os-window-frame" loading={focused?'eager':'lazy'} onLoad={()=>setLoadedFrames(current=>current.includes(w.id)?current:[...current,w.id])} />
       {!loadedFrames.includes(w.id)&&<div className="os-window-loading"><span className="os-loading-mark">{appIcon(app,'sm')}</span><span>Abrindo {app.name}…</span></div>}
-      {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
+      {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
     {!mobile&&!windows.some(w=>w.maximized&&!w.minimized)&&<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock">
