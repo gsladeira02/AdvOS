@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { unzipSync, zipSync } from 'fflate';
-import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, type ExecutionClient, type ExecutionInstallment } from '@/lib/executionShared';
+import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, type ExecutionClient, type ExecutionInstallment } from '@/lib/executionShared';
 
 export function ExecutionsBuilder({clients, installments, today, incompleteCount, withoutOverdueCount}: {
   clients: ExecutionClient[]; installments: ExecutionInstallment[];
