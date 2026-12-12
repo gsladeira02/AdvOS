@@ -36,6 +36,49 @@ const APPS:AppDef[] = [
 const DEFAULT_DOCK=APPS.map(app=>app.id);
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 
+const WALLPAPER_DB='advos-preferences';
+const WALLPAPER_STORE='settings';
+function openWallpaperDatabase():Promise<IDBDatabase>{
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(WALLPAPER_DB,1);
+    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(WALLPAPER_STORE))db.createObjectStore(WALLPAPER_STORE);};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error||new Error('Não foi possível abrir o armazenamento local.'));
+  });
+}
+async function readPersistentWallpaper():Promise<string>{
+  try{
+    if('indexedDB' in window){
+      const db=await openWallpaperDatabase();
+      const value=await new Promise<string>((resolve,reject)=>{
+        const request=db.transaction(WALLPAPER_STORE,'readonly').objectStore(WALLPAPER_STORE).get('custom-wallpaper');
+        request.onsuccess=()=>resolve(typeof request.result==='string'?request.result:'');
+        request.onerror=()=>reject(request.error);
+      });
+      db.close();
+      if(value)return value;
+    }
+  }catch{}
+  try{return localStorage.getItem('advos-wallpaper-image')||'';}catch{return '';}
+}
+async function savePersistentWallpaper(value:string){
+  try{
+    if('indexedDB' in window){
+      const db=await openWallpaperDatabase();
+      await new Promise<void>((resolve,reject)=>{
+        const store=db.transaction(WALLPAPER_STORE,'readwrite').objectStore(WALLPAPER_STORE);
+        const request=value?store.put(value,'custom-wallpaper'):store.delete('custom-wallpaper');
+        request.onsuccess=()=>resolve();
+        request.onerror=()=>reject(request.error);
+      });
+      db.close();
+      try{localStorage.removeItem('advos-wallpaper-image');}catch{}
+      return;
+    }
+  }catch{}
+  try{if(value)localStorage.setItem('advos-wallpaper-image',value);else localStorage.removeItem('advos-wallpaper-image');}catch{}
+}
+
 export function AppShellClient({children,userName,firmName,isAdmin}:{children:React.ReactNode;userName:string;firmName:string;isAdmin:boolean}) {
   const pathname=usePathname();
   const [windowMode,setWindowMode]=useState(false);
@@ -80,11 +123,26 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     update();mq.addEventListener?.('change',update);
     const tick=()=>setClock(new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date()));
     tick();const timer=window.setInterval(tick,30000);
-    try{const saved=localStorage.getItem('advos-dock');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock([...APPS.map(a=>a.id),...parsed.filter((id:string)=>APPS.some(a=>a.id===id)&&!APPS.some(a=>a.id===id))]);}const bg=localStorage.getItem('advos-wallpaper');if(bg)setWallpaper(bg);const bgImage=localStorage.getItem('advos-wallpaper-image');if(bgImage)setWallpaperImage(bgImage);}catch{}
-    setFavoritesReady(true);
-    return()=>{mq.removeEventListener?.('change',update);window.clearInterval(timer)};
+    let cancelled=false;
+    const restorePreferences=async()=>{
+      try{
+        const saved=localStorage.getItem('advos-dock');
+        if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setDock([...APPS.map(a=>a.id),...parsed.filter((id:string)=>APPS.some(a=>a.id===id)&&!APPS.some(a=>a.id===id))]);}
+        const bg=localStorage.getItem('advos-wallpaper');
+        if(bg)setWallpaper(bg);
+        const bgImage=await readPersistentWallpaper();
+        if(!cancelled&&bgImage)setWallpaperImage(bgImage);
+      }catch{}
+      if(!cancelled)setFavoritesReady(true);
+    };
+    void restorePreferences();
+    return()=>{cancelled=true;mq.removeEventListener?.('change',update);window.clearInterval(timer)};
   },[]);
-  useEffect(()=>{if(favoritesReady){try{localStorage.setItem('advos-dock',JSON.stringify(dock));localStorage.setItem('advos-wallpaper',wallpaper);if(wallpaperImage)localStorage.setItem('advos-wallpaper-image',wallpaperImage);else localStorage.removeItem('advos-wallpaper-image')}catch{}}},[dock,wallpaper,wallpaperImage,favoritesReady]);
+  useEffect(()=>{
+    if(!favoritesReady)return;
+    try{localStorage.setItem('advos-dock',JSON.stringify(dock));localStorage.setItem('advos-wallpaper',wallpaper);}catch{}
+    void savePersistentWallpaper(wallpaperImage);
+  },[dock,wallpaper,wallpaperImage,favoritesReady]);
 
   const openApp=useCallback((id:string)=>{
     const app=APPS.find(a=>a.id===id);if(!app)return;
