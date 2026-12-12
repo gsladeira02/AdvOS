@@ -60,7 +60,10 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
         if(!response.ok){const x=await response.json().catch(()=>({}));throw Error(x.error||'Falha ao gerar documentos.');}
         const zipBytes=new Uint8Array(await response.arrayBuffer());
         const files=unzipSync(zipBytes);
-        const folder='Execucoes Judiciais/Pasta '+String(index+1).padStart(2,'0')+'/';
+        const firstClientIndex=index*10;
+        const folder=selections.length>40
+          ? 'Execucoes Judiciais/Pasta '+String(Math.floor(firstClientIndex/40)+1).padStart(2,'0')+'/'
+          : '';
         for(const [path,data] of Object.entries(files)){
           const filename=path.split('/').pop()||path;
           combined[folder+filename]=data;
@@ -89,11 +92,9 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
         <div><p className="text-xs text-slate-500">Cadastro pendente</p><p className="text-2xl font-black">{incompleteCount}</p></div>
         <div><p className="text-xs text-slate-500">Sem parcelas vencidas</p><p className="text-2xl font-black">{withoutOverdueCount}</p></div>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Data-base: {formatBRDate(today)}. Quitadas e canceladas ficam de fora. Clientes devem ter pelo menos uma parcela já vencida e não paga.</p>
     </section>
     <section className="card p-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-md flex-1 text-sm text-slate-600">A comarca é definida automaticamente pela cidade do endereço de cada cliente.</p>
         <div className="text-right"><b>{selectedClients.length} cliente(s) selecionado(s)</b><p className="text-xs text-slate-500">Principal total ainda em aberto: {formatReal(principalTotal)}</p></div>
       </div>
       <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -102,7 +103,6 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
           <input className="input mt-1 w-full" type="number" min="0" max="10000000" step="0.01"
             value={globalFine} onChange={e=>setGlobalFine(e.target.value)} aria-invalid={!fineIsValid}
             placeholder="1200.00" />
-          <span className="mt-1 block text-xs font-normal text-slate-500">Predefinida em R$ 1.200,00. Defina uma única vez; o mesmo valor será incluído na execução de cada cliente selecionado.</span>
         </label>
         <div className="self-end text-sm text-slate-700">
           <p>Multa por cliente: <b>{fineIsValid?formatReal(globalFineCents):'Valor inválido'}</b></p>
@@ -172,7 +172,6 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
       </button>
       {busy && <div className="space-y-2" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs font-semibold text-slate-600"><span>{progressLabel}</span><span>{progress}%</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{width:progress+'%'}}/></div></div>}
       {message && <p className="text-sm text-slate-700" role="status">{message}</p>}
-      <p className="text-xs text-slate-500">Cada cliente terá um DOCX e um PDF. A partir de 41 clientes, o ZIP terá duas pastas de até 40; a cada novo grupo de 40 será criada mais uma pasta.</p>
     </section>
   </div>;
 }
