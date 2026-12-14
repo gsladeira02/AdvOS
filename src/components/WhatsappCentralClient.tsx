@@ -798,7 +798,7 @@ export function WhatsappCentralClient({
         />
       ) : (
     <div className="whatsapp-central grid h-[calc(100dvh-168px)] min-h-[540px] min-w-0 gap-3 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
-      <section className={`whatsapp-panel flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'flex' : 'hidden xl:flex'}`}>
+      <section className={`whatsapp-panel flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'flex' : 'hidden md:flex'}`}>
         <div className="shrink-0 border-b border-[#d6ddd6] bg-[#f0f2f5] p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
@@ -890,11 +890,11 @@ export function WhatsappCentralClient({
       </section>
 
       {selected ? (
-        <div key={String(selected?.id || selectedId)} className={`${mobileListOpen ? 'hidden xl:block' : 'block'} h-full min-w-0`}>
+        <div key={String(selected?.id || selectedId)} className={`${mobileListOpen ? 'hidden md:block' : 'block'} h-full min-w-0`}>
           <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter((template: any) => template.active !== false)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
         </div>
       ) : (
-        <section className="whatsapp-empty-thread whatsapp-panel hidden min-h-[320px] rounded-[16px] border border-[#e8dfcf] bg-white p-8 text-sm font-bold text-slate-500 shadow-sm xl:block">
+        <section className="whatsapp-empty-thread whatsapp-panel hidden min-h-[320px] rounded-[16px] border border-[#e8dfcf] bg-white p-8 text-sm font-bold text-slate-500 shadow-sm md:block">
           <div className="mx-auto grid max-w-sm place-items-center gap-3 text-center">
             <MessageCircle size={34} className="text-[#075e54]" />
             <p>Selecione uma conversa</p>
