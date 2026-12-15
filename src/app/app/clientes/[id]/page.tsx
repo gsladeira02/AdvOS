@@ -14,6 +14,7 @@ import { ClientFileUploader } from '@/components/ClientFileUploader';
 import { FinanceInstallmentActions } from '@/components/FinanceInstallmentActions';
 import { PAYMENT_METHOD_OPTIONS } from '@/lib/finance';
 import { ClientAvatar } from '@/components/ClientAvatar';
+import { ClientFullEditor } from '@/components/ClientFullEditor';
 
 function docLabel(type?: string) {
   if (type === 'procuracao_hipossuficiencia') return 'Procuração com hipossuficiência';
@@ -155,6 +156,8 @@ export default async function PastaCliente({ params, searchParams }: { params: P
       </section>
     )}
 
+    {query?.cadastro === 'salvo' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Cadastro completo atualizado com sucesso.</section>}
+    {query?.cadastro_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível atualizar o cadastro. Confira os campos e tente novamente.</section>}
     {query?.resumo_contrato === 'salvo' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Condições do contrato atualizadas.</section>}
     {query?.resumo_contrato_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível salvar as condições do contrato.</section>}
     {query?.qualificacao === 'salva' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Dados pessoais atualizados com sucesso.</section>}
@@ -194,63 +197,21 @@ export default async function PastaCliente({ params, searchParams }: { params: P
             <p><b>WhatsApp:</b> {clientPhone || '-'}</p>
             <p><b>E-mail:</b> {client.email || '-'}</p>
             <p><b>Serviço:</b> {selectedService?.name || '-'}</p>
-            <p><b>Nacionalidade:</b> brasileiro(a)</p>
+            <p><b>Nacionalidade:</b> {client.nationality || 'brasileiro(a)'}</p>
             <p><b>Naturalidade:</b> {client.naturalidade || 'Não informada (opcional)'}</p>
             <p><b>Estado civil:</b> {client.civil_status || '-'}</p>
             <p><b>Profissão:</b> {client.profession || '-'}</p>
             <p><b>RG:</b> {client.rg || '-'}</p>
             <p><b>Órgão/UF do RG:</b> {client.rg_uf || '-'}</p>
             <p className="md:col-span-2"><b>Endereço:</b> {client.address || '-'}</p>
+            <p><b>Cidade/UF:</b> {[client.city, client.state].filter(Boolean).join('/') || 'Não informada'}</p>
+            <p><b>CEP:</b> {client.postal_code || 'Não informado'}</p>
             <p className="md:col-span-2"><b>Assinatura do contrato:</b> {client.contract_signed_on ? dateBR(client.contract_signed_on) : 'Não informada'}</p>
             <p><b>Valor total do contrato:</b> {client.contract_total_amount != null ? money(Number(client.contract_total_amount)) : 'Não informado'}</p>
             <p><b>Quantidade de parcelas:</b> {client.contract_installment_count != null ? Number(client.contract_installment_count) : 'Não informada'}</p>
           </div>
-          <form action="/api/clients/qualification" method="post" className="mt-4 grid gap-2 md:grid-cols-2">
-            <input type="hidden" name="client_id" value={client.id} />
-            <label className="text-xs font-semibold text-slate-600">Naturalidade (cidade/UF, opcional)
-              <input className="input compact-input mt-1 w-full" name="naturalidade" maxLength={120} defaultValue={client.naturalidade || ''} placeholder="Ex.: Serra/ES" />
-            </label>
-            <label className="text-xs font-semibold text-slate-600">Estado civil
-              <input className="input compact-input mt-1 w-full" name="civil_status" maxLength={120} defaultValue={client.civil_status || ''} placeholder="Estado civil" />
-            </label>
-            <label className="text-xs font-semibold text-slate-600">Profissão
-              <input className="input compact-input mt-1 w-full" name="profession" maxLength={160} defaultValue={client.profession || ''} placeholder="Profissão" />
-            </label>
-            <label className="text-xs font-semibold text-slate-600">RG
-              <input className="input compact-input mt-1 w-full" name="rg" maxLength={40} defaultValue={client.rg || ''} placeholder="Número do RG" />
-            </label>
-            <label className="text-xs font-semibold text-slate-600">Órgão/UF do RG
-              <input className="input compact-input mt-1 w-full" name="rg_uf" maxLength={60} defaultValue={client.rg_uf || ''} placeholder="Ex.: SSP/ES" />
-            </label>
-            <button className="btn btn-primary md:col-span-2" type="submit">Salvar dados pessoais</button>
-          </form>
-          <form action="/api/clients/contract-signature" method="post" className="mt-4 flex flex-wrap items-end gap-2">
-            <input type="hidden" name="client_id" value={client.id} />
-            <label className="block min-w-[200px] flex-1 text-xs font-semibold text-slate-600" htmlFor="contract_signed_on">
-              Data de assinatura do contrato
-              <input id="contract_signed_on" className="input compact-input mt-1 w-full" type="date" name="contract_signed_on" defaultValue={client.contract_signed_on || ''} />
-            </label>
-            <button type="submit" className="btn btn-primary">Salvar data</button>
-          </form>
-          <p className="mt-1 text-xs text-slate-500">A data é opcional. Para remover uma data registrada, deixe o campo vazio e salve.</p>
-          <form action="/api/clients/contract-financial-summary" method="post" className="mt-4 grid gap-2 md:grid-cols-2">
-            <input type="hidden" name="client_id" value={client.id} />
-            <label className="block text-xs font-semibold text-slate-600">
-              Valor total do contrato (R$)
-              <input className="input compact-input mt-1 w-full" type="number" name="contract_total_amount"
-                min="0" max="9999999999.99" step="0.01" defaultValue={client.contract_total_amount ?? ''} placeholder="Ex.: 2500,00" />
-            </label>
-            <label className="block text-xs font-semibold text-slate-600">
-              Quantidade de parcelas
-              <input className="input compact-input mt-1 w-full" type="number" name="contract_installment_count"
-                min="0" max="120" step="1" defaultValue={client.contract_installment_count ?? ''} placeholder="Ex.: 4" />
-            </label>
-            <button className="btn btn-primary md:col-span-2" type="submit">Salvar condições do contrato</button>
-            <p className="text-xs text-slate-500 md:col-span-2">
-              Estes dados descrevem o contrato e não criam, quitam ou alteram cobranças do Asaas.
-              Para remover um campo, deixe-o vazio e salve.
-            </p>
-          </form>
+          <ClientFullEditor client={client} services={services} />
+          
         </div>
         <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-600">
           <b>Pasta em nuvem</b>

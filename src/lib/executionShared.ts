@@ -1,6 +1,7 @@
 export type ExecutionClient = {
   id: string;
   name: string;
+  nationality: string | null;
   naturalidade: string | null;
   civil_status: string | null;
   profession: string | null;
@@ -8,6 +9,9 @@ export type ExecutionClient = {
   rg_uf: string | null;
   doc: string | null;
   address: string | null;
+  city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
   contract_signed_on: string | null;
   contract_total_amount: number | string | null;
   contract_installment_count: number | null;
@@ -53,6 +57,7 @@ function isoToUTC(value: string) {
 }
 export const EXECUTION_REQUIRED: { key: keyof ExecutionClient; label: string }[] = [
   { key: 'name', label: 'Nome' },
+  { key: 'nationality', label: 'Nacionalidade' },
   { key: 'civil_status', label: 'Estado civil' },
   { key: 'profession', label: 'Profissão' },
   { key: 'rg', label: 'RG' },
@@ -65,7 +70,7 @@ export const EXECUTION_REQUIRED: { key: keyof ExecutionClient; label: string }[]
 ];
 export function missingExecutionFields(client: ExecutionClient) {
   const missing = EXECUTION_REQUIRED.filter(({key}) => client[key] == null || String(client[key]).trim() === '').map(x => x.label);
-  if (!extractClientComarca(client.address)) missing.push('Cidade/UF identificável no endereço');
+  if (!extractClientComarca(client.address, client.city, client.state)) missing.push('Cidade/UF identificável no endereço');
   if (client.doc && client.doc.replace(/\D/g, '').length !== 11) missing.push('CPF válido de 11 dígitos');
   if (client.contract_total_amount != null && !(Number(client.contract_total_amount) > 0)) missing.push('Valor do contrato acima de zero');
   if (client.contract_installment_count != null && !(Number(client.contract_installment_count) >= 1)) missing.push('Quantidade de parcelas maior que zero');
@@ -114,7 +119,10 @@ export function formatBRDate(isoDate: string) {
   return `${d}/${m}/${y}`;
 }
 
-export function extractClientComarca(address: string | null): string | null {
+export function extractClientComarca(address: string | null, city?: string | null, state?: string | null): string | null {
+  const cityValue=String(city || '').trim();
+  const stateValue=String(state || '').trim().toUpperCase();
+  if(cityValue && /^[A-Z]{2}$/.test(stateValue)) return cityValue+'/'+stateValue;
   const value=String(address || '').trim();if(!value)return null;
   const states:Record<string,string>={
     'espírito santo':'ES','espirito santo':'ES','minas gerais':'MG',
