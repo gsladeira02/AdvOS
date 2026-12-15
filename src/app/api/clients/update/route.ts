@@ -4,7 +4,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { parseContractSignedOn } from '@/lib/clientContractSignatureDate';
 export const runtime = 'nodejs';
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const limits:Record<string,number>={name:180,doc:24,client_type:40,phone:40,whatsapp:40,email:180,address:500,city:120,state:2,postal_code:12,naturalidade:120,civil_status:120,profession:160,rg:40,rg_uf:60,notes:5000};
+const limits:Record<string,number>={name:180,nationality:80,doc:24,client_type:40,phone:40,whatsapp:40,email:180,address:500,city:120,state:2,postal_code:12,naturalidade:120,civil_status:120,profession:160,rg:40,rg_uf:60,notes:5000};
 function redirect(req:Request,id:string,ok:boolean){const url=new URL('/app/clientes/'+encodeURIComponent(id),req.url);url.searchParams.set(ok?'cadastro':'cadastro_erro',ok?'salvo':'1');return NextResponse.redirect(url,303);}
 export async function POST(req:Request){
  const {profile}=await getCurrentProfile();const form=await req.formData();const id=String(form.get('client_id')||'').trim();

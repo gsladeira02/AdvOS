@@ -186,7 +186,7 @@ function fillOfficialTemplate(matter:ExecutionMatter, calc:ExecutionCalculation)
   const values:Record<string,string>={
     COMARCA:matter.comarca.toLocaleUpperCase('pt-BR'),
     NOME:c.name.toLocaleUpperCase('pt-BR'),
-    NACIONALIDADE:'brasileiro(a)',
+    NACIONALIDADE:String(c.nationality || 'brasileiro(a)'),
     ESTADO_CIVIL:String(c.civil_status),
     PROFISSAO:String(c.profession),
     RG_COMPLETO:String(c.rg)+' '+String(c.rg_uf),

@@ -11,6 +11,7 @@ export function ClientFullEditor({client,services}:{client:Client;services:Servi
    <input type="hidden" name="client_id" value={client.id}/>
    <div className="md:col-span-2 xl:col-span-3"><h3 className="border-b border-[#eee8df] pb-2 text-sm font-black">Identificação</h3></div>
    <Field label="Nome completo / Razão social" name="name" value={client.name} maxLength={180} required/>
+   <Field label="Nacionalidade" name="nationality" value={client.nationality || "brasileiro(a)"} maxLength={80} required/>
    <Field label="CPF / CNPJ" name="doc" value={client.doc} maxLength={24}/>
    <label className="block text-xs font-semibold text-slate-600">Tipo de pessoa<select className="input compact-input mt-1 w-full" name="client_type" defaultValue={client.client_type || 'pessoa física'}><option value="pessoa física">Pessoa física</option><option value="pessoa jurídica">Pessoa jurídica</option></select></label>
    <Field label="RG" name="rg" value={client.rg} maxLength={40}/>

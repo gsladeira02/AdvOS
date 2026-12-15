@@ -1,6 +1,7 @@
 export type ExecutionClient = {
   id: string;
   name: string;
+  nationality: string | null;
   naturalidade: string | null;
   civil_status: string | null;
   profession: string | null;
@@ -56,6 +57,7 @@ function isoToUTC(value: string) {
 }
 export const EXECUTION_REQUIRED: { key: keyof ExecutionClient; label: string }[] = [
   { key: 'name', label: 'Nome' },
+  { key: 'nationality', label: 'Nacionalidade' },
   { key: 'civil_status', label: 'Estado civil' },
   { key: 'profession', label: 'Profissão' },
   { key: 'rg', label: 'RG' },
