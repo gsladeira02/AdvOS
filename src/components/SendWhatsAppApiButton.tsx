@@ -1,17 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, Loader2, Send, X } from 'lucide-react';
 
 export default function SendWhatsAppApiButton({
   phone,
   message,
+  clientName,
   clientId,
   requiredLink,
   generatedContractId,
 }: {
   phone: string;
   message: string;
+  clientName?: string;
   clientId?: string | null;
   requiredLink?: string | null;
   generatedContractId?: string | null;
@@ -19,6 +21,7 @@ export default function SendWhatsAppApiButton({
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const [successModal, setSuccessModal] = useState(false);
 
   async function send() {
     setBusy(true);
@@ -55,6 +58,7 @@ export default function SendWhatsAppApiButton({
         throw new Error(data?.error || 'Não foi possível enviar pela API oficial do WhatsApp.');
       }
       setSent(true);
+      setSuccessModal(true);
     } catch (e: any) {
       setError(String(e?.message || 'Não foi possível enviar pela API oficial do WhatsApp.'));
     } finally {
@@ -68,8 +72,8 @@ export default function SendWhatsAppApiButton({
         {busy ? <Loader2 size={15} className="animate-spin" /> : sent ? <CheckCircle2 size={15} /> : <Send size={15} />}
         {busy ? 'Enviando pela API…' : sent ? 'Enviado pela API' : 'Enviar pelo WhatsApp'}
       </button>
-      {sent && <span className="text-[11px] font-bold text-emerald-700">Mensagem enviada diretamente pelo AdvOS.</span>}
       {error && <span className="max-w-[320px] text-[11px] font-semibold leading-snug text-red-700">{error}</span>}
+      {successModal && <div className="fixed inset-0 z-[12000] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSuccessModal(false)}}><section className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="whatsapp-sent-title"><button type="button" onClick={()=>setSuccessModal(false)} className="ml-auto grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar"><X size={17}/></button><span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={27}/></span><h2 id="whatsapp-sent-title" className="mt-4 text-lg font-extrabold text-slate-900">Mensagem enviada para {clientName?.trim()||'cliente'}</h2><p className="mt-2 text-sm text-slate-500">O envio foi concluído pela API do WhatsApp.</p><button type="button" className="btn btn-primary mt-5 w-full justify-center" onClick={()=>setSuccessModal(false)}>Fechar</button></section></div>}
     </div>
   );
 }

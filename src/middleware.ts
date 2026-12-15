@@ -93,51 +93,44 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', policy);
 
+  let response: NextResponse;
+
   if (!isWebhook(pathname) && MUTATING.has(request.method)) {
     const declaredLength = Number(request.headers.get('content-length') || '0');
     if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes(pathname)) {
-      const response = NextResponse.json({ error: 'Requisição muito grande.' }, { status: 413 });
+      response = NextResponse.json({ error: 'Requisição muito grande.' }, { status: 413 });
       response.headers.set('Content-Security-Policy', policy);
       return response;
     }
 
     if (!mutationOriginAllowed(request)) {
-      const response = NextResponse.json({ error: 'Origem não autorizada.' }, { status: 403 });
+      response = NextResponse.json({ error: 'Origem não autorizada.' }, { status: 403 });
       response.headers.set('Content-Security-Policy', policy);
       return response;
     }
   }
 
-  let response = NextResponse.next({ request: { headers: requestHeaders } });
+  response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', policy);
 
-  // Next.js 15 precisa renovar a sessão Supabase no middleware e devolver
-  // os cookies atualizados ao navegador em cada requisição autenticada.
+  // Renova a sessão Supabase sem remover o shell macOS nem o SessionSecurityGuard.
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
   if (supabaseUrl && supabaseAnonKey) {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
+        getAll() { return request.cookies.getAll(); },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => {
-            request.cookies.set(name, value);
-          });
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          requestHeaders.set('Cookie', request.cookies.toString());
           response = NextResponse.next({ request: { headers: requestHeaders } });
           response.headers.set('Content-Security-Policy', policy);
-          cookiesToSet.forEach(({ name, value, options }) => {
-            response.cookies.set(name, value, options);
-          });
+          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
     });
-
     await supabase.auth.getClaims();
   }
-
   response.headers.set('Cache-Control', 'private, no-store, max-age=0');
   return response;
 }

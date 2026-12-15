@@ -156,8 +156,6 @@ export default async function PastaCliente({ params, searchParams }: { params: P
       </section>
     )}
 
-    {query?.cadastro === 'salvo' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Cadastro completo atualizado com sucesso.</section>}
-    {query?.cadastro_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível atualizar o cadastro. Confira os campos e tente novamente.</section>}
     {query?.resumo_contrato === 'salvo' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Condições do contrato atualizadas.</section>}
     {query?.resumo_contrato_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível salvar as condições do contrato.</section>}
     {query?.qualificacao === 'salva' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Dados pessoais atualizados com sucesso.</section>}
@@ -210,8 +208,9 @@ export default async function PastaCliente({ params, searchParams }: { params: P
             <p><b>Valor total do contrato:</b> {client.contract_total_amount != null ? money(Number(client.contract_total_amount)) : 'Não informado'}</p>
             <p><b>Quantidade de parcelas:</b> {client.contract_installment_count != null ? Number(client.contract_installment_count) : 'Não informada'}</p>
           </div>
+          {query?.cadastro === 'salvo' && <section className="compact-alert mb-4 border-green-200 bg-green-50 text-green-800">Cadastro completo atualizado com sucesso.</section>}
+          {query?.cadastro_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível atualizar o cadastro. Confira os campos e tente novamente.</section>}
           <ClientFullEditor client={client} services={services} />
-          
         </div>
         <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-600">
           <b>Pasta em nuvem</b>
