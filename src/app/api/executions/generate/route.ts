@@ -48,7 +48,7 @@ export async function POST(req:Request) {
     const db=createAdminSupabase();
     const firm=profile.law_firm_id;
     const clientResult=await db.from('clients')
-      .select('id,name,naturalidade,civil_status,profession,rg,rg_uf,doc,address,contract_signed_on,contract_total_amount,contract_installment_count')
+      .select('id,name,nationality,naturalidade,civil_status,profession,rg,rg_uf,doc,address,city,state,postal_code,contract_signed_on,contract_total_amount,contract_installment_count')
       .eq('law_firm_id',firm).in('id',ids);
     if(clientResult.error || (clientResult.data||[]).length!==ids.length) {
       return NextResponse.json({error:'Não foi possível conferir todos os clientes selecionados.'},{status:400});
@@ -98,7 +98,7 @@ export async function POST(req:Request) {
       const root=basename.toLowerCase();
       if(used.has(root))basename+=' - '+item.id.slice(0,8);
       used.add(root);
-      const comarca=extractClientComarca(client.address);
+      const comarca=extractClientComarca(client.address,client.city,client.state);
       if(!comarca)return NextResponse.json({error:'Cidade/UF não identificada no endereço de '+client.name},{status:400});
       const rendered=await renderExecution({
         client,installments:remaining,comarca,today,additionalFineCents,
