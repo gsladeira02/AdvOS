@@ -204,29 +204,14 @@ export default async function PastaCliente({ params, searchParams }: { params: P
             <p><b>RG:</b> {client.rg || '-'}</p>
             <p><b>Órgão/UF do RG:</b> {client.rg_uf || '-'}</p>
             <p className="md:col-span-2"><b>Endereço:</b> {client.address || '-'}</p>
+            <p><b>Cidade/UF:</b> {[client.city, client.state].filter(Boolean).join('/') || 'Não informada'}</p>
+            <p><b>CEP:</b> {client.postal_code || 'Não informado'}</p>
             <p className="md:col-span-2"><b>Assinatura do contrato:</b> {client.contract_signed_on ? dateBR(client.contract_signed_on) : 'Não informada'}</p>
             <p><b>Valor total do contrato:</b> {client.contract_total_amount != null ? money(Number(client.contract_total_amount)) : 'Não informado'}</p>
             <p><b>Quantidade de parcelas:</b> {client.contract_installment_count != null ? Number(client.contract_installment_count) : 'Não informada'}</p>
           </div>
           <ClientFullEditor client={client} services={services} />
-          <form action="/api/clients/contract-financial-summary" method="post" className="mt-4 grid gap-2 md:grid-cols-2">
-            <input type="hidden" name="client_id" value={client.id} />
-            <label className="block text-xs font-semibold text-slate-600">
-              Valor total do contrato (R$)
-              <input className="input compact-input mt-1 w-full" type="number" name="contract_total_amount"
-                min="0" max="9999999999.99" step="0.01" defaultValue={client.contract_total_amount ?? ''} placeholder="Ex.: 2500,00" />
-            </label>
-            <label className="block text-xs font-semibold text-slate-600">
-              Quantidade de parcelas
-              <input className="input compact-input mt-1 w-full" type="number" name="contract_installment_count"
-                min="0" max="120" step="1" defaultValue={client.contract_installment_count ?? ''} placeholder="Ex.: 4" />
-            </label>
-            <button className="btn btn-primary md:col-span-2" type="submit">Salvar condições do contrato</button>
-            <p className="text-xs text-slate-500 md:col-span-2">
-              Estes dados descrevem o contrato e não criam, quitam ou alteram cobranças do Asaas.
-              Para remover um campo, deixe-o vazio e salve.
-            </p>
-          </form>
+          
         </div>
         <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-600">
           <b>Pasta em nuvem</b>
