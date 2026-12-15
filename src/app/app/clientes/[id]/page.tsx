@@ -197,7 +197,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
             <p><b>WhatsApp:</b> {clientPhone || '-'}</p>
             <p><b>E-mail:</b> {client.email || '-'}</p>
             <p><b>Serviço:</b> {selectedService?.name || '-'}</p>
-            <p><b>Nacionalidade:</b> brasileiro(a)</p>
+            <p><b>Nacionalidade:</b> {client.nationality || 'brasileiro(a)'}</p>
             <p><b>Naturalidade:</b> {client.naturalidade || 'Não informada (opcional)'}</p>
             <p><b>Estado civil:</b> {client.civil_status || '-'}</p>
             <p><b>Profissão:</b> {client.profession || '-'}</p>
