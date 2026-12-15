@@ -92,7 +92,7 @@ function renderMatter(matter:ExecutionMatter,calc:ExecutionCalculation):Paragrap
     ? late+' '+(late===1?'parcela vencida':'parcelas vencidas')
     : late+' '+(late===1?'parcela vencida':'parcelas vencidas')+' e '+outstanding+' parcelas não pagas no total';
   const qualification='em face do '+c.name.toLocaleUpperCase('pt-BR')+
-    ', brasileiro(a), '+c.civil_status+', '+c.profession+
+    ', '+String(c.nationality || 'brasileiro(a)')+', '+c.civil_status+', '+c.profession+
     ', portador da cédula de identidade número '+c.rg+' '+c.rg_uf+
     ', inscrito no CPF sob o número '+cpfPretty(String(c.doc))+
     ', residente e domiciliado na '+formatClientExecutionAddress(c)+', pelos fatos e fundamentos a seguir expostos:';
