@@ -15,6 +15,13 @@ export type ExecutionMatter = {
   additionalFineCents: number;
   accelerationConfirmed: boolean;
 };
+function formatClientExecutionAddress(client: ExecutionClient) {
+  const parts=[String(client.address || '').trim()];
+  const cityState=client.city && client.state ? client.city+', '+String(client.state).toUpperCase() : '';
+  if(cityState && !parts[0].toLocaleLowerCase('pt-BR').includes(cityState.toLocaleLowerCase('pt-BR'))) parts.push(cityState);
+  if(client.postal_code) parts.push('CEP '+client.postal_code);
+  return parts.filter(Boolean).join(', ');
+}
 type Paragraph = {
   kind:'title'|'heading'|'body'|'citation'|'spacer'|'center';
   text:string; spans?:StyledSpan[]; fontSize?:number; leftIndentPt?:number;
@@ -88,7 +95,7 @@ function renderMatter(matter:ExecutionMatter,calc:ExecutionCalculation):Paragrap
     ', brasileiro(a), '+c.civil_status+', '+c.profession+
     ', portador da cédula de identidade número '+c.rg+' '+c.rg_uf+
     ', inscrito no CPF sob o número '+cpfPretty(String(c.doc))+
-    ', residente e domiciliado na '+c.address+', pelos fatos e fundamentos a seguir expostos:';
+    ', residente e domiciliado na '+formatClientExecutionAddress(c)+', pelos fatos e fundamentos a seguir expostos:';
   add('title','EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DO ___ JUIZADO ESPECIAL CÍVEL DA COMARCA DE '+matter.comarca.toLocaleUpperCase('pt-BR'));
   add('spacer','');
   add('body','DANIEL LADEIRA SOCIEDADE INDIVIDUAL DE ADVOCACIA, pessoa jurídica de direito privada, inscrita na Ordem dos Advogados sob o CNPJ número 57.377.637/0001-19, com endereço profissional situado na Rodovia do Sol, Edifício Royal Blue Corporate, no. 2070, Loja 01, Praia de Itaparica, Vila Velha/ES, CEP:29.050-545, com sede na, representada neste ato por sócio administrador Dr, DANIEL COSTA LADEIRA, brasileiro, casado, advogado inscrito na OAB/ES n° 23.416, com endereço profissional a Rodovia do Sol, n °2070, Ed. Royal Blue Corporate, Lj. 01, Praia de Itaparica, Vila Velha/ES, com endereço eletrônico dladadeiradv@gmail.com, vem por intermédio de seu advogado legalmente constituído, vem à presença de Vossa Excelência ajuizar');
@@ -184,7 +191,7 @@ function fillOfficialTemplate(matter:ExecutionMatter, calc:ExecutionCalculation)
     PROFISSAO:String(c.profession),
     RG_COMPLETO:String(c.rg)+' '+String(c.rg_uf),
     CPF:cpfPretty(String(c.doc)),
-    ENDERECO:String(c.address),
+    ENDERECO:formatClientExecutionAddress(c),
     DATA_CONTRATO:contractDate(String(c.contract_signed_on)),
     VALOR_CONTRATO_EXTENSO:moneyWithWords(Math.round(Number(c.contract_total_amount)*100)),
     SITUACAO_PARCELAS:situation,

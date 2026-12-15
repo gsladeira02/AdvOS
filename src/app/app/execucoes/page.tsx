@@ -11,7 +11,7 @@ export default async function ExecucoesPage() {
   const db = createAdminSupabase();
   const lawFirm = profile.law_firm_id;
   const [c, f, p] = await Promise.all([
-    db.from('clients').select('id,name,naturalidade,civil_status,profession,rg,rg_uf,doc,address,contract_signed_on,contract_total_amount,contract_installment_count').eq('law_firm_id', lawFirm).order('name'),
+    db.from('clients').select('id,name,naturalidade,civil_status,profession,rg,rg_uf,doc,address,city,state,postal_code,contract_signed_on,contract_total_amount,contract_installment_count').eq('law_firm_id', lawFirm).order('name'),
     db.from('financial_contracts').select('id,client_id,description').eq('law_firm_id', lawFirm),
     db.from('financial_installments').select('id,contract_id,amount,due_date,status,paid_at').eq('law_firm_id', lawFirm),
   ]);
