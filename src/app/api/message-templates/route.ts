@@ -121,6 +121,7 @@ export async function POST(req: Request) {
       active,
       meta_template_name: metaTemplateName || null,
       meta_template_language: metaTemplateLanguage,
+      meta_template_status: String(form.meta_template_status || form.metaTemplateStatus || '').trim() || null,
       updated_at: new Date().toISOString(),
     };
 

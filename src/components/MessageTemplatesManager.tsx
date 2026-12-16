@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Copy, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Copy, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { TablePagination } from '@/components/TablePagination';
 
 export type MessageTemplateRow = {
@@ -14,6 +14,7 @@ export type MessageTemplateRow = {
   active?: boolean;
   meta_template_name?: string | null;
   meta_template_language?: string | null;
+  meta_template_status?: string | null;
 };
 
 const categories = [
@@ -82,6 +83,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
   const [feedback, setFeedback] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [syncingMeta, setSyncingMeta] = useState(false);
 
   const filtered = useMemo(() => {
     const term = normalize(search);
@@ -115,6 +117,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
       active: String(template.active !== false),
       meta_template_name: template.meta_template_name || '',
       meta_template_language: template.meta_template_language || 'pt_BR',
+      meta_template_status: template.meta_template_status || '',
       body: template.body,
     };
 
@@ -183,6 +186,27 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
     }
   }
 
+  async function syncMetaTemplates() {
+    setSyncingMeta(true);
+    setFeedback(null);
+    try {
+      const response = await fetch('/api/message-templates/sync-meta', { method: 'POST', headers: { Accept: 'application/json' } });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível sincronizar os modelos da Meta.');
+      const refreshed = await fetch('/api/message-templates', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const list = await refreshed.json().catch(() => ({}));
+      if (!refreshed.ok || !list?.ok) throw new Error(list?.error || 'Não foi possível atualizar a lista.');
+      const next = (list.templates || []) as MessageTemplateRow[];
+      setTemplates(next);
+      onTemplatesChange?.(next);
+      setFeedback(`Sincronização concluída: ${result.imported || 0} importado(s), ${result.updated || 0} atualizado(s).`);
+    } catch (error: any) {
+      setFeedback(error?.message || 'Erro ao sincronizar modelos da Meta.');
+    } finally {
+      setSyncingMeta(false);
+    }
+  }
+
   function copyVariable(value: string) {
     navigator.clipboard?.writeText(value).catch(() => null);
     setFeedback(`Variável copiada: ${value}`);
@@ -242,7 +266,11 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
               <h2 className="text-sm font-black text-slate-950">Modelos salvos</h2>
               <p className="text-xs text-slate-500">{filtered.length} de {templates.length} {templates.length === 1 ? 'modelo' : 'modelos'}.</p>
             </div>
-            <div className="grid w-full gap-2 md:w-auto md:grid-cols-[240px_180px]">
+            <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+              <button type="button" className="btn btn-secondary !px-3 !py-2 text-xs" onClick={syncMetaTemplates} disabled={syncingMeta}>
+                <RefreshCw size={14} className={syncingMeta ? 'animate-spin' : ''} /> {syncingMeta ? 'Sincronizando...' : 'Sincronizar modelos da Meta'}
+              </button>
+              <div className="grid w-full gap-2 md:w-auto md:grid-cols-[240px_180px]">
               <div className="field-with-icon">
                 <Search size={14} className="field-with-icon__icon text-slate-400" aria-hidden="true" />
                 <input className="input compact-input field-with-icon__input" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Buscar modelo" aria-label="Buscar modelo" />
@@ -251,6 +279,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
                 <option value="todos">Todas as categorias</option>
                 {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
+              </div>
             </div>
           </div>
         </div>
@@ -265,6 +294,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
                 <th>Status</th>
                 <th>Template Meta</th>
                 <th>Idioma</th>
+                <th>Status Meta</th>
                 <th>Mensagem</th>
                 <th className="text-center">Ações</th>
               </tr>
@@ -278,6 +308,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
                   <td className="w-[110px]"><select className="sheet-input" value={template.active === false ? 'false' : 'true'} onChange={(event) => patchTemplate(template.id, { active: event.target.value === 'true' })}><option value="true">Ativo</option><option value="false">Inativo</option></select></td>
                   <td className="w-[180px]"><input className="sheet-input" value={template.meta_template_name || ''} onChange={(event) => patchTemplate(template.id, { meta_template_name: event.target.value })} placeholder="cobranca_vencida" /></td>
                   <td className="w-[90px]"><input className="sheet-input" value={template.meta_template_language || 'pt_BR'} onChange={(event) => patchTemplate(template.id, { meta_template_language: event.target.value })} /></td>
+                  <td className="w-[120px]"><span className="text-xs font-bold">{template.meta_template_status || (template.meta_template_name ? 'Não sincronizado' : '—')}</span></td>
                   <td><textarea className="sheet-input min-h-[58px] resize-y leading-relaxed" value={template.body || ''} onChange={(event) => patchTemplate(template.id, { body: event.target.value })} /></td>
                   <td className="w-[132px] text-center">
                     <div className="inline-flex items-center gap-1.5">
