@@ -22,7 +22,15 @@ function templateVariableValues(body: string, values: Record<string, string>) {
     if (key && !seen.includes(key)) seen.push(key);
     match = regex.exec(String(body || ''));
   }
-  return seen.map((key) => values[key] || '');
+
+  // Modelos oficiais da Meta usam {{1}}, {{2}}... em vez dos nomes
+  // semânticos usados pelos modelos internos do AdvOS.
+  const numericVariableKeys = ['primeiro_nome', 'parcela', 'valor', 'vencimento'];
+  return seen.map((key) => {
+    const numericIndex = /^\d+$/.test(key) ? Number(key) - 1 : -1;
+    const valueKey = numericIndex >= 0 ? numericVariableKeys[numericIndex] : key;
+    return String(values[valueKey] || '').trim();
+  });
 }
 
 function WhatsAppIcon() {
