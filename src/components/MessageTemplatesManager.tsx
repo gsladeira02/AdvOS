@@ -117,6 +117,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
       active: String(template.active !== false),
       meta_template_name: template.meta_template_name || '',
       meta_template_language: template.meta_template_language || 'pt_BR',
+      meta_template_status: template.meta_template_status || '',
       body: template.body,
     };
 
