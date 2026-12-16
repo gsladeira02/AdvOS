@@ -116,6 +116,10 @@ escritorio: props.firmName || 'escritório',
       setFeedback('Este modelo ainda não tem nome de template oficial da Meta. Cadastre em Modelos de mensagem → Template Meta.');
       return;
     }
+    if (templateParameters.some((value) => !String(value || '').trim())) {
+      setFeedback('Não foi possível preencher todas as variáveis do modelo oficial. Confira nome do cliente, parcela, valor e vencimento antes de enviar.');
+      return;
+    }
     setSending(true);
     setFeedback(null);
     try {
