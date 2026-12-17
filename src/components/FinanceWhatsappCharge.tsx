@@ -14,15 +14,31 @@ export type ChargeTemplateOption = {
 };
 
 function templateVariableValues(body: string, values: Record<string, string>) {
-  const seen: string[] = [];
-  const regex = /{{\s*([a-zA-Z0-9_]+)\s*}}/g;
-  let match = regex.exec(String(body || ''));
-  while (match) {
+  const matches = Array.from(String(body || '').matchAll(/{{\s*([a-zA-Z0-9_]+)\s*}}/g));
+  const canonicalOrder = [
+    'primeiro_nome', 'cliente', 'parcela', 'valor', 'vencimento',
+    'servico', 'link_asaas', 'link_assinatura', 'escritorio',
+    'telefone_escritorio', 'usuario', 'usuario_nome_completo',
+  ];
+  const namedKeys: string[] = [];
+  for (const match of matches) {
     const key = String(match[1] || '').trim();
-    if (key && !seen.includes(key)) seen.push(key);
-    match = regex.exec(String(body || ''));
+    if (!/^\d+$/.test(key) && key && !namedKeys.includes(key)) namedKeys.push(key);
   }
-  return seen.map((key) => values[key] || '');
+  const positionalKeys = namedKeys.length ? namedKeys : canonicalOrder;
+  const byPosition = new Map<number, string>();
+  for (const match of matches) {
+    const key = String(match[1] || '').trim();
+    if (/^\d+$/.test(key)) byPosition.set(Number(key), key);
+  }
+  const maxPosition = Math.max(0, ...Array.from(byPosition.keys()));
+  if (maxPosition) {
+    return Array.from({ length: maxPosition }, (_, index) => {
+      const valueKey = positionalKeys[index];
+      return String(values[valueKey] ?? '—').trim() || '—';
+    });
+  }
+  return namedKeys.map((key) => String(values[key] ?? '—').trim() || '—');
 }
 
 function WhatsAppIcon() {

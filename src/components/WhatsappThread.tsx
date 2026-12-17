@@ -825,12 +825,27 @@ export function WhatsappThread({
   }, [templates]);
 
   function renderTemplate(template: WhatsappTemplateOption) {
-    const clientName = conversation?.clients?.name || conversation?.lead?.name || conversation?.lead_name || '';
+    const client = conversation?.clients || {};
+    const lead = conversation?.lead || {};
+    const clientName = client?.name || lead?.name || conversation?.lead_name || '';
+    const fullUserName = String(currentUserName || '').trim();
+    const service = client?.service || client?.service_type || lead?.service_interest || conversation?.service || '';
+    const installment = conversation?.installment_label || conversation?.installment || '';
+    const amount = conversation?.installment_amount ?? conversation?.amount ?? '';
+    const dueDate = conversation?.due_date || conversation?.installment_due_date || '';
     return renderMessageTemplate(template.body, {
       cliente: clientName,
       primeiro_nome: firstName(clientName),
-      telefone_escritorio: '',
-      escritorio: 'escritório',
+      usuario: fullUserName,
+      usuario_nome_completo: fullUserName,
+      servico: service,
+      parcela: installment,
+      valor: amount,
+      vencimento: dueDate,
+      link_asaas: conversation?.asaas_url || '',
+      link_assinatura: conversation?.signature_url || '',
+      telefone_escritorio: conversation?.law_firm_phone || '',
+      escritorio: conversation?.law_firm_name || 'escritório',
     });
   }
 
