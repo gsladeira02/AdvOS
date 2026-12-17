@@ -74,6 +74,18 @@ export function renderMessageTemplate(template: string, values: Record<string, a
     rendered = rendered.replaceAll(`{{${key}}}`, value);
   }
 
+  // Templates aprovados na Meta usam placeholders posicionais ({{1}}, {{2}}...).
+  // A mesma ordem canônica é usada na prévia e no envio oficial.
+  const positionalKeys = [
+    'primeiro_nome', 'cliente', 'parcela', 'valor', 'vencimento',
+    'servico', 'link_asaas', 'link_assinatura', 'escritorio',
+    'telefone_escritorio', 'usuario', 'usuario_nome_completo',
+  ];
+  rendered = rendered.replace(/{{\\s*(\\d+)\\s*}}/g, (_match, index) => {
+    const key = positionalKeys[Number(index) - 1];
+    return key ? (vars[key] || '—') : '—';
+  });
+
   return rendered
     .split('\n')
     .map((line) => line.trimEnd())
