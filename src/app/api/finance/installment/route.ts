@@ -82,7 +82,6 @@ export async function POST(req: Request) {
       const dueDate = clean(body.dueDate);
       const status = clean(body.status);
       const paymentMethod = clean(body.paymentMethod);
-      const clientId = clean(body.clientId);
       const paidAt = clean(body.paidAt);
 
       if (!description || description.length > 500) throw new SecurityError('Informe uma descrição válida (até 500 caracteres).', 400);
@@ -90,12 +89,6 @@ export async function POST(req: Request) {
       if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new SecurityError('Data de vencimento inválida.', 400);
       if (!ALLOWED_STATUS.has(status)) throw new SecurityError('Status financeiro inválido.', 400);
       if (!ALLOWED_PAYMENT_METHODS.has(paymentMethod)) throw new SecurityError('Forma de pagamento inválida.', 400);
-      if (clientId && !UUID_RE.test(clientId)) throw new SecurityError('Cliente inválido.', 400);
-      if (clientId) {
-        const { data: client, error } = await admin.from('clients').select('id').eq('id', clientId).eq('law_firm_id', profile.law_firm_id).maybeSingle();
-        if (error) throw error;
-        if (!client) throw new SecurityError('Cliente não encontrado neste escritório.', 404);
-      }
       if (status === 'pago' && paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) throw new SecurityError('Data de pagamento inválida.', 400);
 
       let contractId = current.contract_id;
@@ -110,6 +103,14 @@ export async function POST(req: Request) {
         if (countError) throw countError;
         currentContract = contract;
         contractInstallmentCount = Number(count || 0);
+      }
+
+      // O vínculo do cliente é imutável pela edição de cobrança; sempre preservar o cadastro atual.
+      const clientId = clean(currentContract?.client_id);
+      if (clientId) {
+        const { data: client, error: clientError } = await admin.from('clients').select('id').eq('id', clientId).eq('law_firm_id', profile.law_firm_id).maybeSingle();
+        if (clientError) throw clientError;
+        if (!client) throw new SecurityError('O cliente vinculado à cobrança não foi encontrado.', 404);
       }
 
       const isAsaasCharge = String(current.provider || '').toLowerCase() === 'asaas' && Boolean(current.external_id);
