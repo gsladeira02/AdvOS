@@ -69,14 +69,34 @@ export async function POST(req: Request) {
       if (status === 'pago' && paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) throw new SecurityError('Data de pagamento inválida.', 400);
 
       let contractId = current.contract_id;
+      let contractInstallmentCount = 0;
+      let currentContract: any = null;
       if (contractId) {
-        const { error: contractError } = await admin.from('financial_contracts').update({ description, total_amount: amount, client_id: clientId || null })
-          .eq('law_firm_id', profile.law_firm_id).eq('id', contractId);
-        if (contractError) throw contractError;
-      } else {
-        const { data: contract, error: contractError } = await admin.from('financial_contracts').insert({ law_firm_id: profile.law_firm_id, client_id: clientId || null, description, total_amount: amount, status: 'ativo' }).select('id').single();
+        const [{ data: contract, error: contractReadError }, { count, error: countError }] = await Promise.all([
+          admin.from('financial_contracts').select('id,description,client_id,total_amount').eq('law_firm_id', profile.law_firm_id).eq('id', contractId).maybeSingle(),
+          admin.from('financial_installments').select('id', { count: 'exact', head: true }).eq('law_firm_id', profile.law_firm_id).eq('contract_id', contractId),
+        ]);
+        if (contractReadError) throw contractReadError;
+        if (countError) throw countError;
+        currentContract = contract;
+        contractInstallmentCount = Number(count || 0);
+      }
+
+      const contractNeedsSplit = Boolean(contractId && contractInstallmentCount > 1 && currentContract &&
+        (String(currentContract.description || '') !== description || String(currentContract.client_id || '') !== String(clientId || '')));
+
+      if (!contractId || contractNeedsSplit) {
+        const { data: contract, error: contractError } = await admin.from('financial_contracts').insert({
+          law_firm_id: profile.law_firm_id, client_id: clientId || null, description, total_amount: amount, status: 'ativo',
+        }).select('id').single();
         if (contractError || !contract?.id) throw contractError || new Error('Não foi possível criar o vínculo financeiro.');
         contractId = contract.id;
+      } else if (currentContract) {
+        const contractUpdate: Record<string, any> = { description, client_id: clientId || null };
+        if (contractInstallmentCount <= 1) contractUpdate.total_amount = amount;
+        const { error: contractError } = await admin.from('financial_contracts').update(contractUpdate)
+          .eq('law_firm_id', profile.law_firm_id).eq('id', contractId);
+        if (contractError) throw contractError;
       }
 
       const updates = { contract_id: contractId, amount, due_date: dueDate || null, status, paid_at: status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null, payment_method: paymentMethod || null, updated_at: new Date().toISOString() };
