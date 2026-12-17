@@ -3,6 +3,8 @@ import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { readJsonBody, SecurityError, publicErrorMessage } from '@/lib/security';
 import { recordSecurityEvent } from '@/lib/audit';
+import { getIntegrationConfig } from '@/lib/integrations';
+import { paymentMethodFromBillingType } from '@/lib/finance';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -12,6 +14,34 @@ const ALLOWED_STATUS = new Set(['pendente', 'atrasado', 'pago']);
 const ALLOWED_PAYMENT_METHODS = new Set(['', 'nao_definido', 'pix', 'boleto', 'cartao_credito', 'cartao_debito', 'transferencia', 'dinheiro', 'cliente_escolhe', 'outro']);
 
 function clean(value: any) { return String(value ?? '').trim(); }
+
+function asaasBillingTypeFromMethod(method: string, fallback: string) {
+  const map: Record<string, string> = { pix: 'PIX', boleto: 'BOLETO', cartao_credito: 'CREDIT_CARD', cliente_escolhe: 'UNDEFINED' };
+  if (!method || method === 'nao_definido') return fallback;
+  return map[method] || '';
+}
+function mapAsaasStatus(status?: string) {
+  const value = String(status || '').toUpperCase();
+  if (['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(value)) return 'pago';
+  if (value === 'OVERDUE') return 'atrasado';
+  return 'pendente';
+}
+function asaasPaymentLinks(payment: any, current: any) {
+  return { payment_url: payment.paymentLink || payment.invoiceUrl || current.payment_url || null, invoice_url: payment.invoiceUrl || current.invoice_url || null, bank_slip_url: payment.bankSlipUrl || current.bank_slip_url || null, pix_qr_code: payment.pixQrCode || payment.encodedImage || current.pix_qr_code || null, pix_payload: payment.pixCopyPaste || payment.payload || current.pix_payload || null };
+}
+async function updateAsaasPayment(baseUrl: string, token: string, externalId: string, payload: any) {
+  const response = await fetch(`${baseUrl}/payments/${encodeURIComponent(externalId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', accept: 'application/json', 'User-Agent': 'AdvOS', access_token: token },
+    body: JSON.stringify(payload),
+  });
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = json?.errors?.[0]?.description || json?.message || 'O Asaas não permitiu atualizar esta cobrança.';
+    throw new SecurityError(`Falha ao atualizar no Asaas: ${message}`, 400);
+  }
+  return json;
+}
 
 async function maybeDeleteEmptyManualContract(admin: any, lawFirmId: string, contractId: string) {
   const { count } = await admin.from('financial_installments').select('id', { count: 'exact', head: true }).eq('law_firm_id', lawFirmId).eq('contract_id', contractId);
@@ -33,7 +63,7 @@ export async function POST(req: Request) {
 
     const admin = createAdminSupabase();
     const { data: current, error: currentError } = await admin.from('financial_installments')
-      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id')
+      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload')
       .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId).maybeSingle();
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
@@ -82,6 +112,21 @@ export async function POST(req: Request) {
         contractInstallmentCount = Number(count || 0);
       }
 
+      const isAsaasCharge = String(current.provider || '').toLowerCase() === 'asaas' && Boolean(current.external_id);
+      let asaasUpdated: any = null;
+      if (isAsaasCharge) {
+        const existingClientId = String(currentContract?.client_id || '');
+        if (String(clientId || '') !== existingClientId) throw new SecurityError('O Asaas não permite trocar o cliente de uma cobrança depois de criada. Mantenha o cliente original para editar os demais dados.', 400);
+        if (status !== String(current.status || 'pendente')) throw new SecurityError('O status de uma cobrança Asaas é controlado pelo próprio Asaas e será sincronizado pelo webhook.', 400);
+        if (!dueDate) throw new SecurityError('Informe o vencimento para atualizar a cobrança no Asaas.', 400);
+        if (!Number.isFinite(amount) || amount <= 0) throw new SecurityError('O Asaas exige um valor maior que zero.', 400);
+        const billingType = asaasBillingTypeFromMethod(paymentMethod, String(current.billing_type || '').toUpperCase());
+        if (!['PIX', 'BOLETO', 'CREDIT_CARD', 'UNDEFINED'].includes(billingType)) throw new SecurityError('O Asaas só permite Pix, boleto, cartão de crédito ou cliente escolhe neste tipo de atualização. Mantenha a forma de pagamento original.', 400);
+        const config = await getIntegrationConfig(profile.law_firm_id, 'asaas');
+        if (!config.configured) throw new SecurityError('A integração Asaas não está configurada ou habilitada. Nenhuma alteração foi salva.', 400);
+        asaasUpdated = await updateAsaasPayment(config.baseUrl, config.token, String(current.external_id), { billingType, value: amount, dueDate, description, externalReference: installmentId });
+      }
+
       const contractNeedsSplit = Boolean(contractId && contractInstallmentCount > 1 && currentContract &&
         (String(currentContract.description || '') !== description || String(currentContract.client_id || '') !== String(clientId || '')));
 
@@ -99,15 +144,25 @@ export async function POST(req: Request) {
         if (contractError) throw contractError;
       }
 
-      const updates = { contract_id: contractId, amount, due_date: dueDate || null, status, paid_at: status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null, payment_method: paymentMethod || null, updated_at: new Date().toISOString() };
+      const effectiveStatus = isAsaasCharge ? mapAsaasStatus(asaasUpdated?.status || current.status) : status;
+      const effectivePaidAt = isAsaasCharge ? (effectiveStatus === 'pago' ? (current.paid_at || new Date().toISOString().slice(0, 10)) : null) : (status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null);
+      const updates: Record<string, any> = { contract_id: contractId, amount, due_date: dueDate || null, status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
+      if (isAsaasCharge) {
+        updates.billing_type = asaasUpdated?.billingType || current.billing_type;
+        updates.integration_status = 'atualizada';
+        updates.raw_payload = asaasUpdated;
+        Object.assign(updates, asaasPaymentLinks(asaasUpdated, current));
+      }
       const { data: updated, error } = await admin.from('financial_installments').update(updates)
         .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId)
-        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at').single();
+        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at,payment_url,invoice_url,bank_slip_url').single();
       if (error) throw error;
 
-      await recordSecurityEvent({ lawFirmId: profile.law_firm_id, authUserId: session.user.id, eventType: 'finance.installment_edited', entity: 'financial_installment', entityId: installmentId, req, metadata: { before: { amount: Number(current.amount || 0), due_date: current.due_date, status: current.status, paid_at: current.paid_at }, after: { amount, due_date: dueDate || null, status, paid_at: updates.paid_at, client_id: clientId || null, description } } });
-      return NextResponse.json({ ok: true, installment: { ...updated, financial_contracts: { description, clients: clientId ? { id: clientId } : null } } });
+      await recordSecurityEvent({ lawFirmId: profile.law_firm_id, authUserId: session.user.id, eventType: 'finance.installment_edited', entity: 'financial_installment', entityId: installmentId, req, metadata: { before: { amount: Number(current.amount || 0), due_date: current.due_date, status: current.status, paid_at: current.paid_at }, after: { amount, due_date: dueDate || null, status: effectiveStatus, paid_at: updates.paid_at, client_id: clientId || null, description, asaas_synced: isAsaasCharge } } });
+      return NextResponse.json({ ok: true, installment: { ...updated, financial_contracts: { description, clients: clientId ? { id: clientId } : null }, asaas_synced: isAsaasCharge } });
     }
+
+    if (String(current.provider || '').toLowerCase() === 'asaas' && current.external_id) throw new SecurityError('Para alterar uma cobrança Asaas, use Editar cobrança. A forma de pagamento será sincronizada com o Asaas.', 400);
 
     const paymentMethod = clean(body.paymentMethod || body.payment_method);
     if (!ALLOWED_PAYMENT_METHODS.has(paymentMethod)) throw new SecurityError('Forma de pagamento inválida.', 400);
