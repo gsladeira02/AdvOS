@@ -162,6 +162,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, installment: { ...updated, financial_contracts: { description, clients: clientId ? { id: clientId } : null }, asaas_synced: isAsaasCharge } });
     }
 
+    if (String(current.provider || '').toLowerCase() === 'asaas' && current.external_id) throw new SecurityError('Para alterar uma cobrança Asaas, use Editar cobrança. A forma de pagamento será sincronizada com o Asaas.', 400);
+
     const paymentMethod = clean(body.paymentMethod || body.payment_method);
     if (!ALLOWED_PAYMENT_METHODS.has(paymentMethod)) throw new SecurityError('Forma de pagamento inválida.', 400);
     const { data: updated, error } = await admin.from('financial_installments')
