@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Pencil, Save, Trash2, X } from 'lucide-react';
 import { PAYMENT_METHOD_OPTIONS } from '@/lib/finance';
 type ClientOption = { id: string; name: string };
@@ -12,7 +12,7 @@ export function FinanceInstallmentActions({ installmentId, paymentMethod, billin
  useEffect(()=>{setMethod(inferred);setForm({description,amount:String(amount||0),dueDate:dueDate||'',status,paidAt:paidAt||'',clientId,paymentMethod:inferred});},[inferred,description,amount,dueDate,status,paidAt,clientId]);
  async function request(payload:any){const response=await fetch('/api/finance/installment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({installmentId,...payload})});const result=await response.json().catch(()=>({}));if(!response.ok||!result?.ok)throw new Error(result?.error||'Não foi possível salvar a cobrança.');return result;}
  async function saveMethod(next:string){const prev=method;setMethod(next);setBusy(true);setError('');try{await request({action:'update',paymentMethod:next});onUpdated?.(next);}catch(e:any){setMethod(prev);setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);}}
- async function saveDetails(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const result=await request({action:'edit',...form});onSaved?.(result.installment);setEditing(false);}catch(e:any){setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);}}
+ async function saveDetails(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');try{const result=await request({action:'edit',...form});onSaved?.(result.installment);setEditing(false);}catch(e:any){setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);}}
  async function remove(){if(busy||!window.confirm('Excluir esta cobrança? Ela será removida do Financeiro e da ficha do cliente. Esta ação não cancela automaticamente uma cobrança já criada no Asaas.'))return;setBusy(true);setError('');try{await request({action:'delete'});onDeleted?.();if(!onDeleted)window.location.reload();}catch(e:any){setError(e?.message||'Falha ao excluir.');}finally{setBusy(false);}}
  return <>
  <div className={compact?'flex items-center gap-1.5':'space-y-1.5'}>
