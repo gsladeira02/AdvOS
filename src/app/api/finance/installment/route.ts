@@ -26,8 +26,8 @@ function mapAsaasStatus(status?: string) {
   if (value === 'OVERDUE') return 'atrasado';
   return 'pendente';
 }
-function asaasPaymentLinks(payment: any) {
-  return { payment_url: payment.paymentLink || payment.invoiceUrl || null, invoice_url: payment.invoiceUrl || null, bank_slip_url: payment.bankSlipUrl || null, pix_qr_code: payment.pixQrCode || payment.encodedImage || null, pix_payload: payment.pixCopyPaste || payment.payload || null };
+function asaasPaymentLinks(payment: any, current: any) {
+  return { payment_url: payment.paymentLink || payment.invoiceUrl || current.payment_url || null, invoice_url: payment.invoiceUrl || current.invoice_url || null, bank_slip_url: payment.bankSlipUrl || current.bank_slip_url || null, pix_qr_code: payment.pixQrCode || payment.encodedImage || current.pix_qr_code || null, pix_payload: payment.pixCopyPaste || payment.payload || current.pix_payload || null };
 }
 async function updateAsaasPayment(baseUrl: string, token: string, externalId: string, payload: any) {
   const response = await fetch(`${baseUrl}/payments/${encodeURIComponent(externalId)}`, {
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
 
     const admin = createAdminSupabase();
     const { data: current, error: currentError } = await admin.from('financial_installments')
-      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id')
+      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload')
       .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId).maybeSingle();
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
@@ -151,7 +151,7 @@ export async function POST(req: Request) {
         updates.billing_type = asaasUpdated?.billingType || current.billing_type;
         updates.integration_status = 'atualizada';
         updates.raw_payload = asaasUpdated;
-        Object.assign(updates, asaasPaymentLinks(asaasUpdated));
+        Object.assign(updates, asaasPaymentLinks(asaasUpdated, current));
       }
       const { data: updated, error } = await admin.from('financial_installments').update(updates)
         .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId)
