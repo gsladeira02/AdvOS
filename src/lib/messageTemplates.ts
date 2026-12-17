@@ -81,7 +81,7 @@ export function renderMessageTemplate(template: string, values: Record<string, a
     'servico', 'link_asaas', 'link_assinatura', 'escritorio',
     'telefone_escritorio', 'usuario', 'usuario_nome_completo',
   ];
-  rendered = rendered.replace(/{{\\s*(\\d+)\\s*}}/g, (_match, index) => {
+  rendered = rendered.replace(/{{\s*(\d+)\s*}}/g, (_match, index) => {
     const key = positionalKeys[Number(index) - 1];
     return key ? (vars[key] || '—') : '—';
   });
