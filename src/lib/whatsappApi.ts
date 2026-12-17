@@ -86,7 +86,13 @@ function cleanTemplateLanguage(value?: string | null) {
 }
 
 function templateComponents(parameters?: string[] | null) {
-  const values = (parameters || []).map((value) => String(value ?? '').trim()).filter(Boolean);
+  // A ordem dos parâmetros é posicional e precisa ser preservada.
+  // Remover valores vazios desloca os índices e faz a Meta rejeitar o template
+  // quando o modelo aprovado espera, por exemplo, quatro parâmetros.
+  const values = (parameters || []).map((value) => {
+    const text = String(value ?? '').trim();
+    return text || '—';
+  });
   if (!values.length) return undefined;
   return [{
     type: 'body',
