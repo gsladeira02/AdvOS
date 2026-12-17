@@ -34,8 +34,7 @@ function templateVariableValues(body: string, values: Record<string, string>) {
   const maxPosition = Math.max(0, ...Array.from(byPosition.keys()));
   if (maxPosition) {
     return Array.from({ length: maxPosition }, (_, index) => {
-      const key = byPosition.get(index + 1);
-      const valueKey = key || positionalKeys[index];
+      const valueKey = positionalKeys[index];
       return String(values[valueKey] ?? '—').trim() || '—';
     });
   }
