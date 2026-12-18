@@ -1,0 +1,97 @@
+from playwright.sync_api import sync_playwright, expect
+import json
+with sync_playwright() as p:
+ browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
+ page=context.new_page()
+ page.set_default_timeout(15000)
+ errors=[]
+ page.on('pageerror',lambda error:errors.append(str(error)))
+ origin='http://127.0.0.1:3112'
+ def mock_app(route):
+  route.fulfill(status=302,headers={'Location':origin+'/desktop-test/frame?advos-window=1'})
+ page.route('**/app/**',mock_app)
+ page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
+ calls=[]
+ def finance(route):
+  if route.request.method=='GET':
+   route.fulfill(json={'ok':True,'installment':{'id':'f7f91d23-8f91-4381-9c18-b1d523ba11ab','amount':250,'due_date':'2026-12-20','status':'pendente','payment_method':'pix','provider':'asaas','external_id':'pay_demo','installmentLabel':'2/5','financial_contracts':{'description':'Descrição original','clients':{'name':'Cliente teste'}}}})
+  else:
+   body=route.request.post_data_json;calls.append(body);route.fulfill(json={'ok':True,'installment':{'amount':float(body['amount']),'payment_method':body['paymentMethod']}})
+ page.route('**/api/finance/installment*',finance)
+ sends=[]
+ def send(route):
+  sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'externalId':'wamid-teste'})
+ page.route('**/api/whatsapp/send',send)
+ page.goto(origin+'/desktop-test')
+ expect(page.locator('.os-clock')).not_to_be_empty()
+ page.locator('.os-dock-item[title="Dashboard"]').click()
+ frame=page.frame_locator('iframe[title="Dashboard"]')
+ expect(frame.get_by_label('Rascunho')).to_be_visible()
+ frame.get_by_label('Rascunho').fill('Meu rascunho')
+ window=page.locator('.os-window')
+ before=window.bounding_box()
+ window.get_by_label('Maximizar',exact=True).click()
+ assert window.bounding_box()['y']>=34
+ expect(page.locator('.os-clock')).to_be_visible()
+ expect(page.locator('.os-dock-wrap')).to_be_visible()
+ window.get_by_label('Restaurar',exact=True).click()
+ assert window.bounding_box()==before
+ window.get_by_label('Minimizar',exact=True).click()
+ expect(window).to_be_hidden()
+ page.locator('.os-dock-item[title="Dashboard"]').click()
+ expect(frame.get_by_label('Rascunho')).to_have_value('Meu rascunho')
+ assert page.locator('iframe[title="Dashboard"]').count()==1
+ edge=window.locator('.os-resize-se').bounding_box()
+ page.mouse.move(edge['x']+edge['width']/2,edge['y']+edge['height']/2);page.mouse.down();page.mouse.move(edge['x']+edge['width']/2-110,edge['y']+edge['height']/2-100,steps=4);page.mouse.up()
+ after=window.bounding_box()
+ assert after['width']<before['width'] and after['height']<before['height'],(after,before)
+ frame.get_by_role('button',name='Editar cobrança').click()
+ expect(frame.get_by_label('Cliente',exact=True)).to_have_value('Cliente teste')
+ assert frame.get_by_label('Cliente',exact=True).get_attribute('readonly') is not None
+ expect(frame.get_by_label('Descrição / parcela')).to_have_value('Descrição original')
+ expect(frame.get_by_label('Valor (R$)')).to_have_value('250')
+ expect(frame.get_by_label('Vencimento')).to_have_value('2026-12-20')
+ expect(frame.get_by_label('Parcela vinculada')).to_have_value('2/5')
+ expect(frame.get_by_label('Status (Asaas)')).to_be_disabled()
+ frame.get_by_label('Valor (R$)').fill('300')
+ frame.get_by_role('button',name='Salvar',exact=True).click()
+ expect(frame.get_by_text('300',exact=True)).to_be_visible()
+ assert len(calls)==1 and 'clientId' not in calls[0]
+ frame.get_by_role('button',name='Enviar pelo WhatsApp').click()
+ expect(page.locator('.os-toast')).to_contain_text('Mensagem enviada para Cliente teste')
+ frame.get_by_role('button',name='Enviado pela API').click()
+ expect(page.locator('.os-toast')).to_contain_text('Mensagem enviada para Cliente teste')
+ page.get_by_role('button',name='Notificações',exact=True).click()
+ expect(page.locator('.os-notice-row').filter(has_text='Mensagem enviada para Cliente teste')).to_have_count(1)
+ expect(page.locator('.os-notice-row').filter(has_text='3 mensagens não lidas')).to_be_visible()
+ page.get_by_role('button',name='Fechar notificações').click()
+ window.get_by_label('Fechar',exact=True).click()
+ expect(page.locator('.os-window')).to_have_count(0)
+ page.locator('.os-dock-launcher').click()
+ page.get_by_role('button',name='Remover Dashboard do Dock').click()
+ page.get_by_role('button',name='Mover Clientes à direita').click()
+ page.locator('.os-launchpad-head button').click()
+ page.reload()
+ expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ names=page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')
+ assert names.index('Cobranças')<names.index('Clientes'),names
+ print('PASS desktop: relógio, maximizar/restaurar, minimizar, rascunho, redimensionar, editar, enviar e deduplicar, Dock persistente',flush=True)
+ for width,height in [(768,1024),(390,844),(320,568)]:
+  page.set_viewport_size({'width':width,'height':height})
+  page.locator('.os-dock-launcher').click()
+  page.locator('.os-app-tile').filter(has=page.get_by_text('Cobranças',exact=True)).locator('button').first.click()
+  w=page.locator('.os-window')
+  expect(w).to_be_visible()
+  box=w.bounding_box();assert box['y']>=34 and box['x']>=0 and box['x']+box['width']<=width+1 and box['y']+box['height']<=height-70,(width,box)
+  f=page.frame_locator('iframe[title="Cobranças"]')
+  expect(f.get_by_role('button',name='Editar cobrança')).to_be_visible()
+  f.get_by_role('button',name='Editar cobrança').click()
+  expect(f.get_by_role('dialog')).to_be_visible()
+  expect(f.get_by_role('button',name='Salvar',exact=True)).to_be_visible()
+  f.get_by_role('button',name='Cancelar').click()
+  assert f.locator('[data-testid="table-scroll"]').evaluate('(e)=>e.scrollWidth>e.clientWidth')
+  w.get_by_role('button',name='Fechar',exact=True).click()
+  print('PASS viewport',width,height,flush=True)
+ assert not errors,errors
+ browser.close()

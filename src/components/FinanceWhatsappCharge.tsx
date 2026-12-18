@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 import { prepareMessageTemplate } from '@/lib/messageTemplates';
 import { whatsappShareUrl, whatsappUrl } from '@/lib/whatsapp';
 import Link from 'next/link';
@@ -31,13 +32,14 @@ export function FinanceWhatsappCharge(props: {
   installmentLabel: string;
   amount: number;
   dueDate?: string | null;
+  paidAt?: string | null;
   asaasUrl?: string | null;
   firmName?: string | null;
   firmPhone?: string | null;
   userName?: string | null;
   templates: ChargeTemplateOption[];
 }) {
-  const templates = props.templates || [];
+  const templates = useMemo(()=>(props.templates||[]).filter(t=>Boolean(props.paid)===/pagamento_confirmado/.test(t.meta_template_name||t.slug||'')),[props.templates,props.paid]);
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(templates[0]?.id || '');
   const [sending, setSending] = useState(false);
@@ -58,6 +60,7 @@ export function FinanceWhatsappCharge(props: {
       valor: formattedValue,
       vencimento: dueDate,
       vencimento_iso: props.dueDate || '',
+      data_pagamento:props.paidAt||'',
      link_asaas: props.asaasUrl || '',
 linha_link_asaas: props.asaasUrl
   ? `Você pode regularizar pelo link abaixo:\n${props.asaasUrl}`
@@ -67,10 +70,10 @@ escritorio: props.firmName || 'escritório',
       usuario: props.userName || '',
       usuario_nome_completo: props.userName || '',
     };
-  }, [props.clientName, props.installmentLabel, props.amount, props.dueDate, props.asaasUrl, props.firmName, props.firmPhone, props.userName]);
+  }, [props.clientName, props.installmentLabel, props.amount, props.dueDate, props.paidAt, props.asaasUrl, props.firmName, props.firmPhone, props.userName]);
 
-  const { message, parameters: templateParameters } = useMemo(() => {
-    if (!selectedTemplate?.body) return { message: '', parameters: [] };
+  const { message, parameters: templateParameters, missing } = useMemo(() => {
+    if (!selectedTemplate?.body) return { message: '', parameters: [], missing: [] };
     return prepareMessageTemplate(selectedTemplate.body, contextValues, selectedTemplate);
   }, [selectedTemplate, contextValues]);
 
@@ -92,6 +95,7 @@ escritorio: props.firmName || 'escritório',
 
 
   async function sendOfficialTemplate() {
+    if(missing.length){setFeedback('Campos obrigatórios ausentes: '+missing.join(', '));return;}
     if (!metaTemplateName) {
       setFeedback('Este modelo ainda não tem nome de template oficial da Meta. Cadastre em Modelos de mensagem → Template Meta.');
       return;
@@ -114,23 +118,15 @@ escritorio: props.firmName || 'escritório',
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível enviar o template oficial.');
-      const metaId = String(result?.externalId || result?.message?.external_id || '').trim();
       setFeedback(null);
-      window.alert(`Mensagem enviada com sucesso pela API oficial do WhatsApp.${metaId ? `\n\nID da mensagem Meta: ${metaId}` : ''}`);
+      notifyWhatsAppSent(result,props.clientName);
       setOpen(false);
     } catch (error: any) {
-      setFeedback(error?.message || 'Erro ao enviar template oficial pela Meta.');
+      const detail=error?.message || 'Erro ao enviar template oficial pela Meta.';
+      setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
       setSending(false);
     }
-  }
-
-  if (props.paid) {
-    return (
-      <button className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full bg-slate-200 text-slate-400 opacity-70" disabled title="Cobrança paga" type="button">
-        <WhatsAppIcon />
-      </button>
-    );
   }
 
   if (props.disabled || !templates.length) {
@@ -147,8 +143,8 @@ escritorio: props.firmName || 'escritório',
         type="button"
         className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#25D366] text-white shadow-sm transition hover:scale-105 hover:bg-[#1ebe5d]"
         onClick={() => setOpen((value) => !value)}
-        title="Cobrar pelo WhatsApp"
-        aria-label="Cobrar pelo WhatsApp"
+        title={props.paid?"Confirmar pagamento pelo WhatsApp":"Cobrar pelo WhatsApp"}
+        aria-label={props.paid?"Confirmar pagamento pelo WhatsApp":"Cobrar pelo WhatsApp"}
       >
         <WhatsAppIcon />
       </button>

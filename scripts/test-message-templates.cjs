@@ -72,3 +72,18 @@ test('modelo posicional genérico mantém ordem anterior e não desloca campos v
 test('descrição sem rótulo nem número permanece intacta', () => {
   assert.equal(prepareMessageTemplate('Referente a {{parcela}}', { parcela: 'Entrada contratual' }).message, 'Referente a Entrada contratual');
 });
+
+test('pagamento confirmado usa valor, parcela e data efetiva do pagamento',()=>{
+ const result=prepareMessageTemplate('Olá, {{1}}. Recebemos {{2}}, referente a {{3}}. Pagamento em {{4}}.',{...values,data_pagamento:'2026-12-18'}, {meta_template_name:'pagamento_confirmado'});
+ assert.deepEqual(result.parameters,['Cliente','R$ 250,00','Parcela 3/10','18/12/2026']);assert.deepEqual(result.missing,[]);
+});
+test('lembrete de agendamento e assinatura usam dados próprios, não de cobrança',()=>{
+ const appointment=prepareMessageTemplate('{{1}} Data: {{2}} Horário: {{3}} Modalidade: {{4}}',{...values,data_agendamento:'2026-12-20',horario_agendamento:'10:30',modalidade:'Online'},{meta_template_name:'lembrete_agendamento'});
+ assert.deepEqual(appointment.parameters,['Cliente','20/12/2026','10:30','Online']);
+ const signature=prepareMessageTemplate('{{1}} Documento {{2}} Prazo {{3}}',{...values,documento:'Contrato',prazo_assinatura:'2026-12-22'},{meta_template_name:'assinatura_documento_pendente'});
+ assert.deepEqual(signature.parameters,['Cliente','Contrato','22/12/2026']);
+});
+test('modelo sinaliza data de pagamento ausente em vez de usar vencimento',()=>{
+ const result=prepareMessageTemplate('{{1}} {{2}} {{3}} {{4}}',values,{meta_template_name:'pagamento_confirmado'});
+ assert(result.missing.includes('data_pagamento'));assert.equal(result.parameters[3],'—');
+});

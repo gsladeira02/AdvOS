@@ -66,7 +66,7 @@ export default async function Financeiro() {
         templates={chargeTemplates}
       />
 
-      <ResponsiveFormSection title="Nova cobrança" description="Lançamento manual para cobranças que ainda não vieram do Asaas.">
+      <ResponsiveFormSection title="Nova cobrança">
         <form action="/api/finance" method="post" className="compact-form-grid grid gap-2.5 md:grid-cols-2 xl:grid-cols-6">
           <select className="input compact-input" name="client_id"><option value="">Cliente</option>{clientsList.map((c: any) => <option value={c.id} key={c.id}>{c.name}</option>)}</select>
           <input className="input compact-input" name="description" placeholder="Descrição" required />

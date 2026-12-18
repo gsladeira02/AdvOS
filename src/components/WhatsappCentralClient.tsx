@@ -359,9 +359,7 @@ export function WhatsappCentralClient({
     }
     const permission = await Notification.requestPermission();
     setNotificationPermission(permission);
-    if (permission === 'granted') {
-      try { new Notification('AdvOS', { body: 'Notificações do WhatsApp ativadas.' }); } catch {}
-    }
+
   }
 
   const load = useCallback(async (targetId?: string, silent = true, searchTerm?: string) => {
@@ -409,7 +407,7 @@ export function WhatsappCentralClient({
           const id = String(item?.id || '');
           const before = unreadSnapshotRef.current.get(id) || 0;
           const after = Number(item?.unread_count || 0);
-          if (id && after > before && id !== selectedIdRef.current) {
+          if (id && after > before && id !== selectedIdRef.current && item?.last_message_direction === 'inbound') {
             const title = titleFor(item);
             const department = item?.department === 'financeiro_juridico' ? 'Financeiro/Jurídico' : 'Atendimento';
             try { new Notification(`${department} · ${title}`, { body: messagePreview(item), tag: `advos-whatsapp-${id}` }); } catch {}

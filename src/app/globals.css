@@ -858,3 +858,60 @@ body{
 @media(max-width:760px){
  .whatsapp-workspace-nav>button{min-height:36px!important;padding:7px 10px!important;font-size:11px!important}
 }
+
+/* Desktop: workspace bounded by menu and Dock, with reachable controls at all sizes. */
+.os-menubar {z-index:10000;gap:8px}
+.os-menu-right {flex-shrink:0}
+.os-active-name {overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.os-clock {white-space:nowrap}
+.os-window {min-width:0;min-height:0}
+.os-window.is-maximized {inset:34px 0 82px!important;top:34px!important;width:100%!important;height:calc(100dvh - 116px)!important}
+.os-window-titlebar {grid-template-columns:84px minmax(0,1fr) 84px;flex:0 0 43px}
+.os-window-title {min-width:0}
+.os-window-title>span:last-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-window-frame {display:block;flex:1 1 0;min-height:0;min-width:0;width:100%;height:0}
+.os-control {position:relative}
+.os-control:after {content:"";position:absolute;inset:-5px}
+.os-dock-wrap {max-width:calc(100vw - 16px);width:max-content;bottom:8px}
+.os-dock {max-width:100%;overflow-x:auto;overflow-y:hidden;padding:12px 10px 8px;align-items:flex-end;scrollbar-width:thin}
+.os-dock-item,.os-dock-separator {flex:none}
+.os-dock-item:hover {transform:none}
+.os-dock-tooltip {display:none}
+.os-dock-item {min-height:54px}
+.os-app-tile {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.os-app-tile>button:first-child {display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:11px;font-weight:650}
+.os-app-tile>button[aria-pressed] {color:#64748b;padding:4px}
+.os-app-tile>button[aria-pressed=true] {color:#a87526}
+.os-dock-order {display:flex;gap:10px;font-size:14px}
+.os-dock-order button:disabled {opacity:.3}
+.os-menubar-icon {position:relative}
+.os-notice-dot {position:absolute;right:0;top:2px;width:7px;height:7px;border-radius:50%;background:#dc2626}
+.os-toast {position:absolute;right:12px;top:42px;z-index:10002;display:flex;align-items:center;gap:10px;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;background:#f8fafc;border:1px solid #dce1e8;border-radius:14px;box-shadow:0 8px 28px #20304730;font-size:12px}
+.os-toast span {overflow-wrap:anywhere;flex:1}
+.os-toast.success svg:first-child {color:#15803d}
+.os-toast.error svg:first-child,.os-notice-row.error {color:#b42318}
+.os-notifications {max-height:calc(100dvh - 54px);overflow:auto}
+.os-notice-row {display:block;width:100%;border-bottom:1px solid #e2e8f0;padding:10px 0;text-align:left;font-size:12px;overflow-wrap:anywhere}
+.os-notice-row small {display:block;color:#64748b;font-size:10px;margin-top:3px}
+.os-clear-notices {display:block;margin:9px 0 0 auto;color:#475569;font-size:11px}
+.advos-os.wallpaper-custom:before {display:none!important}
+.finance-edit-dialog {max-height:calc(100dvh - 24px);overflow:auto}
+@media(max-width:760px){
+ .os-window {inset:34px 0 82px!important;width:100%!important;height:calc(100dvh - 116px)!important}
+ .os-window.is-maximized {inset:34px 0 82px!important;width:100%!important;height:calc(100dvh - 116px)!important}
+ .os-window:not(.is-maximized) {inset:40px 6px 88px!important;width:calc(100% - 12px)!important;height:calc(100dvh - 128px)!important;border-radius:10px!important}
+ .os-window-titlebar {grid-template-columns:67px minmax(0,1fr) 67px}
+ .os-window-frame {height:0}
+ .os-dock-item .os-app-icon-sm {width:40px;height:40px;border-radius:12px}
+ .os-dock-item {min-height:48px}
+ .os-launchpad-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .os-user-chip {flex-shrink:0}
+}
+.mobile-disclosure-summary {display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:12px 14px;list-style:none}
+.mobile-disclosure-summary::-webkit-details-marker {display:none}
+details[open] .disclosure-chevron {transform:rotate(180deg)}
+.table-responsive,.table-wrapper,.spreadsheet-wrapper {overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.page-header-subtitle {white-space:normal!important;overflow-wrap:anywhere}
+.advos-os.wallpaper-midnight:before,.advos-os.wallpaper-sand:before {display:block!important}
+.os-dock-launcher {position:sticky;right:0;z-index:4;background:rgba(248,250,253,.95);border-radius:14px;padding-left:5px}
+.os-window .os-control:focus-visible {outline:2px solid #334155;outline-offset:3px}

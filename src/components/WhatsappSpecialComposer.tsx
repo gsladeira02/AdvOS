@@ -1,4 +1,5 @@
 'use client';
+import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 
 import { useState } from 'react';
 import { CalendarDays, Check, Loader2, MapPin, Send, Vote, X } from 'lucide-react';
@@ -104,11 +105,12 @@ export function WhatsappSpecialComposer({ kind, conversation, onClose, onSent }:
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível enviar.');
+      notifyWhatsAppSent(result,conversation?.clients?.name||conversation?.lead?.name||conversation?.lead_name||conversation?.phone);
       onSent?.(result?.conversationId || conversation?.id);
       window.dispatchEvent(new Event('advos:whatsapp-refresh'));
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'Erro ao enviar.');
+      const detail=err?.message||'Erro ao enviar.';setError(detail);notifyWhatsAppError(detail);
     } finally {
       setSending(false);
     }

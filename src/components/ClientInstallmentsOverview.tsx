@@ -12,6 +12,7 @@ type Installment = {
   paid_at?: string | null;
   status?: string | null;
   provider?: string | null;
+  external_id?: string | null;
   payment_method?: string | null;
   billing_type?: string | null;
   invoice_url?: string | null;
@@ -127,14 +128,12 @@ export function ClientInstallmentsOverview({ rows, today }: { rows: Installment[
               {item.situation === 'pago' && item.paid_at && <span className="mt-1 block text-xs text-slate-500">Pago em {dateBR(item.paid_at)}</span>}
               {item.situation === 'a_vencer' && item.due_date === today && <span className="mt-1 block text-xs text-slate-500">Vence hoje</span>}
             </td>
-            <td><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} compact /></td>
+            <td><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} provider={item.provider||""} externalId={item.external_id||""} compact /></td>
           </tr>)}
         </tbody>
       </table>
       {!filtered.length && <p className="mt-3 text-sm text-slate-500">Nenhuma parcela nesta situação.</p>}
     </div>
-    <p className="mt-3 text-xs text-slate-500">
-      A situação é calculada usando o vencimento atual. Parcelas pagas permanecem pagas e parcelas canceladas não são contadas como atrasadas.
-    </p>
+
   </div>;
 }

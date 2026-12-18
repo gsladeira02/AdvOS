@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_STATUS = new Set(['pendente', 'atrasado', 'pago']);
+const ALLOWED_STATUS = new Set(['pendente', 'atrasado', 'pago', 'cancelado']);
 const ALLOWED_PAYMENT_METHODS = new Set(['', 'nao_definido', 'pix', 'boleto', 'cartao_credito', 'cartao_debito', 'transferencia', 'dinheiro', 'cliente_escolhe', 'outro']);
 
 function clean(value: any) { return String(value ?? '').trim(); }
@@ -22,6 +22,7 @@ function asaasBillingTypeFromMethod(method: string, fallback: string) {
 }
 function mapAsaasStatus(status?: string) {
   const value = String(status || '').toUpperCase();
+  if (['REFUNDED','DELETED','CANCELLED','CANCELED'].includes(value)) return 'cancelado';
   if (['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(value)) return 'pago';
   if (value === 'OVERDUE') return 'atrasado';
   return 'pendente';
@@ -53,6 +54,26 @@ async function maybeDeleteEmptyManualContract(admin: any, lawFirmId: string, con
   return true;
 }
 
+// Always read the selected charge on open, even when the table has stale or partial data.
+export async function GET(req: Request) {
+  try {
+    const { profile } = await getCurrentProfile();
+    const id = new URL(req.url).searchParams.get('id') || '';
+    if (!UUID_RE.test(id)) throw new SecurityError('Cobrança inválida.', 400);
+    const admin = createAdminSupabase();
+    const { data, error } = await admin.from('financial_installments')
+      .select('*, financial_contracts(description, clients(id,name))')
+      .eq('law_firm_id', profile.law_firm_id).eq('id',id).maybeSingle();
+    if(error) throw error;
+    if(!data) throw new SecurityError('Cobrança não encontrada.',404);
+    const {raw_payload, financial_contracts, ...installment}=data;
+    return NextResponse.json({ok:true, installment:{...installment,financial_contracts,installmentLabel:
+      String(raw_payload?.parcela||raw_payload?.Parcela||raw_payload?.installmentNumber||raw_payload?.payment?.installmentNumber||'')}});
+  } catch(error:any) {
+    return NextResponse.json({ok:false,error:publicErrorMessage(error,'Não foi possível carregar a cobrança.')},{status:error instanceof SecurityError?error.status:400});
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const { session, profile } = await getCurrentProfile();
@@ -63,7 +84,7 @@ export async function POST(req: Request) {
 
     const admin = createAdminSupabase();
     const { data: current, error: currentError } = await admin.from('financial_installments')
-      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload')
+      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload,raw_payload,updated_at')
       .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId).maybeSingle();
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
@@ -77,6 +98,7 @@ export async function POST(req: Request) {
     }
 
     if (action === 'edit') {
+      if(body.expectedUpdatedAt&&body.expectedUpdatedAt!==current.updated_at)throw new SecurityError('Esta cobrança foi atualizada em outra janela. Feche e abra novamente antes de salvar.',409);
       const description = clean(body.description);
       const amount = Number(body.amount);
       const dueDate = clean(body.dueDate);
@@ -125,7 +147,7 @@ export async function POST(req: Request) {
         if (!['PIX', 'BOLETO', 'CREDIT_CARD', 'UNDEFINED'].includes(billingType)) throw new SecurityError('O Asaas só permite Pix, boleto, cartão de crédito ou cliente escolhe neste tipo de atualização. Mantenha a forma de pagamento original.', 400);
         const config = await getIntegrationConfig(profile.law_firm_id, 'asaas');
         if (!config.configured) throw new SecurityError('A integração Asaas não está configurada ou habilitada. Nenhuma alteração foi salva.', 400);
-        asaasUpdated = await updateAsaasPayment(config.baseUrl, config.token, String(current.external_id), { billingType, value: amount, dueDate, description, externalReference: installmentId });
+        asaasUpdated = await updateAsaasPayment(config.baseUrl, config.token, String(current.external_id), { billingType, value: amount, dueDate, description });
       }
 
       const contractNeedsSplit = Boolean(contractId && contractInstallmentCount > 1 && currentContract &&
@@ -145,18 +167,18 @@ export async function POST(req: Request) {
         if (contractError) throw contractError;
       }
 
-      const effectiveStatus = isAsaasCharge ? mapAsaasStatus(asaasUpdated?.status || current.status) : status;
-      const effectivePaidAt = isAsaasCharge ? (effectiveStatus === 'pago' ? (current.paid_at || new Date().toISOString().slice(0, 10)) : null) : (status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null);
-      const updates: Record<string, any> = { contract_id: contractId, amount, due_date: dueDate || null, status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
+      const effectiveStatus = isAsaasCharge ? (asaasUpdated?.status ? mapAsaasStatus(asaasUpdated.status) : current.status) : status;
+      const effectivePaidAt = isAsaasCharge ? (effectiveStatus === 'pago' ? (String(asaasUpdated?.paymentDate||asaasUpdated?.clientPaymentDate||current.paid_at||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})).slice(0,10)) : null) : (status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null);
+      const updates: Record<string, any> = { contract_id: contractId, amount: isAsaasCharge ? (asaasUpdated?.value ?? amount) : amount, due_date: isAsaasCharge ? (asaasUpdated?.dueDate || dueDate) : (dueDate || null), status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
       if (isAsaasCharge) {
         updates.billing_type = asaasUpdated?.billingType || current.billing_type;
         updates.integration_status = 'atualizada';
-        updates.raw_payload = asaasUpdated;
+        updates.raw_payload = {...(current.raw_payload||{}),...asaasUpdated};
         Object.assign(updates, asaasPaymentLinks(asaasUpdated, current));
       }
       const { data: updated, error } = await admin.from('financial_installments').update(updates)
         .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId)
-        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at,payment_url,invoice_url,bank_slip_url').single();
+        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at,payment_url,invoice_url,bank_slip_url,raw_payload').single();
       if (error) throw error;
 
       await recordSecurityEvent({ lawFirmId: profile.law_firm_id, authUserId: session.user.id, eventType: 'finance.installment_edited', entity: 'financial_installment', entityId: installmentId, req, metadata: { before: { amount: Number(current.amount || 0), due_date: current.due_date, status: current.status, paid_at: current.paid_at }, after: { amount, due_date: dueDate || null, status: effectiveStatus, paid_at: updates.paid_at, client_id: clientId || null, description, asaas_synced: isAsaasCharge } } });

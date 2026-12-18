@@ -64,6 +64,12 @@ const chargeTemplateOrders: Record<string, string[]> = {
   cobranca_vencida: ['primeiro_nome', 'usuario', 'vencimento', 'valor', 'parcela'],
   lembrete_pagamento: ['primeiro_nome', 'parcela', 'valor', 'vencimento'],
   cobranca_vencendo_hoje: ['primeiro_nome', 'parcela', 'valor', 'vencimento'],
+  pagamento_confirmado: ['primeiro_nome','valor','parcela','data_pagamento'],
+  pagamento_confirmado_pt_br: ['primeiro_nome','valor','parcela','data_pagamento'],
+  lembrete_agendamento: ['primeiro_nome','data_agendamento','horario_agendamento','modalidade'],
+  lembrete_agendamento_pt_br: ['primeiro_nome','data_agendamento','horario_agendamento','modalidade'],
+  assinatura_documento_pendente: ['primeiro_nome','documento','prazo_assinatura'],
+  assinatura_documento_pendente_pt_br: ['primeiro_nome','documento','prazo_assinatura'],
 };
 
 function normalizeTemplateIdentity(value?: string | null) {
@@ -100,16 +106,23 @@ export function prepareMessageTemplate(template: string, values: Record<string, 
   const linkAsaas = String(values.link_asaas || '').trim();
   const linkAssinatura = String(values.link_assinatura || '').trim();
 
+  const dateValue=(value:any)=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))?dateBR(String(value)):String(value||'').trim();
   const vars: Record<string, string> = {
     cliente: clientName,
-    primeiro_nome: String(values.primeiro_nome || firstName(clientName) || clientName || 'tudo bem').trim(),
+    primeiro_nome: String(values.primeiro_nome || firstName(clientName) || clientName || '').trim(),
     usuario: firstName(userName) || userName || 'equipe',
     usuario_nome_completo: userName || 'equipe',
     servico: String(values.servico || '').trim(),
-    parcela: String(values.parcela || 'Cobrança de honorários').trim(),
+    parcela: String(values.parcela || '').trim(),
     valor: typeof values.valor === 'number' ? money(values.valor) : String(values.valor || '').trim(),
     vencimento: /^\d{4}-\d{2}-\d{2}$/.test(String(values.vencimento_iso || values.vencimento || ''))
       ? dateBR(String(values.vencimento_iso || values.vencimento)) : String(values.vencimento || '').trim(),
+    data_pagamento: dateValue(values.data_pagamento),
+    data_agendamento: dateValue(values.data_agendamento),
+    horario_agendamento: String(values.horario_agendamento||'').trim(),
+    modalidade: String(values.modalidade||'').trim(),
+    documento: String(values.documento||'').trim(),
+    prazo_assinatura: dateValue(values.prazo_assinatura),
     link_asaas: linkAsaas,
     link_assinatura: linkAssinatura,
     escritorio: String(values.escritorio || 'escritório').trim(),
@@ -141,6 +154,8 @@ export function prepareMessageTemplate(template: string, values: Record<string, 
     ? Array.from({ length: maxPosition }, (_, index) => valueFor(order[index]))
     : namedKeys.map(valueFor);
 
+  const missing = Array.from(new Set(matches.map(match=>keyFor(match[1])).filter(key=>!key||!vars[key]||vars[key]==='—')));
+  if(!clientName&&!values.primeiro_nome&&matches.some(match=>keyFor(match[1])==='primeiro_nome'))missing.push('primeiro_nome');
   const message = template.replace(placeholder, (match, token: string) => {
     const key = keyFor(token);
     // Mantenha o comportamento de modelos locais com campos opcionais vazios.
@@ -153,7 +168,7 @@ export function prepareMessageTemplate(template: string, values: Record<string, 
     .replace(/\n{4,}/g, '\n\n\n')
     .trim();
 
-  return { message, parameters };
+  return { message, parameters, missing };
 }
 
 export function renderMessageTemplate(template: string, values: Record<string, any>, identity: TemplateIdentity = {}) {

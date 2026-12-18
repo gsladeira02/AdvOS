@@ -1,0 +1,6 @@
+'use client';
+import {useState} from 'react';
+import {AppShellClient} from '@/components/AppShellClient';
+import {FinanceInstallmentActions} from '@/components/FinanceInstallmentActions';
+import SendWhatsAppApiButton from '@/components/SendWhatsAppApiButton';
+export default function Page(){const [value,setValue]=useState('');return <AppShellClient userName="Teste" firmName="Escritório teste" isAdmin><div style={{padding:14}}><input aria-label="Rascunho"/><p>{value}</p><FinanceInstallmentActions installmentId="f7f91d23-8f91-4381-9c18-b1d523ba11ab" onSaved={i=>setValue(String(i.amount))}/><SendWhatsAppApiButton phone="55000000000" message="Teste" clientName="Cliente teste"/><div className="table-responsive" data-testid="table-scroll"><table style={{minWidth:940}}><tbody><tr><td>Conteúdo largo</td></tr></tbody></table></div></div></AppShellClient>}

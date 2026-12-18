@@ -88,7 +88,7 @@ function csp(nonce: string) {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const nonce = btoa(crypto.randomUUID());
-  const policy = (pathname.startsWith('/assinar') || pathname.startsWith('/api/public/signatures')) ? csp(nonce).replace("frame-ancestors 'none'", "frame-ancestors 'self'") : csp(nonce);
+  const policy = (pathname.startsWith('/assinar') || pathname.startsWith('/api/public/signatures') || pathname.startsWith('/app/')) ? csp(nonce).replace("frame-ancestors 'none'", "frame-ancestors 'self'") : csp(nonce);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', policy);

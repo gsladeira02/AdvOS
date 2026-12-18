@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
+import { paymentMethodFromBillingType } from '@/lib/finance';
 import { readJsonBody, safeEqual, SecurityError } from '@/lib/security';
 
 function mapWebhookStatus(event?: string, status?: string) {
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     if (externalId) {
       const result = await admin
         .from('financial_installments')
-        .select('id,law_firm_id')
+        .select('id,law_firm_id,paid_at,raw_payload')
         .eq('law_firm_id', config.law_firm_id)
         .eq('external_id', externalId)
         .maybeSingle();
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     if (!installment && externalReference) {
       const result = await admin
         .from('financial_installments')
-        .select('id,law_firm_id')
+        .select('id,law_firm_id,paid_at,raw_payload')
         .eq('law_firm_id', config.law_firm_id)
         .eq('id', externalReference)
         .maybeSingle();
@@ -67,16 +68,23 @@ export async function POST(req: Request) {
     const status = mapWebhookStatus(payload?.event, payment?.status);
 
     if (installment) {
-      await admin.from('financial_installments').update({
+      const links=Object.fromEntries(Object.entries(linkPayload(payment)).filter(([,value])=>value!=null));
+      const paymentDate=String(payment?.paymentDate||payment?.clientPaymentDate||installment.paid_at||'').slice(0,10);
+      const updates:Record<string,any>={
         status,
         provider: 'asaas',
         external_id: externalId || null,
         integration_status: 'webhook_atualizado',
-        paid_at: status === 'pago' ? new Date().toISOString().slice(0, 10) : null,
-        ...linkPayload(payment),
-        raw_payload: payload,
+        paid_at: status === 'pago' ? (paymentDate||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})) : null,
+        ...links,
+        raw_payload: {...(installment.raw_payload||{}),...payment},
         updated_at: new Date().toISOString(),
-      }).eq('id', installment.id).eq('law_firm_id', config.law_firm_id);
+      };
+      if(typeof payment?.value==='number'&&Number.isFinite(payment.value))updates.amount=payment.value;
+      if(typeof payment?.dueDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(payment.dueDate))updates.due_date=payment.dueDate;
+      if(payment?.billingType){updates.billing_type=payment.billingType;const method=paymentMethodFromBillingType(payment.billingType);if(method)updates.payment_method=method;}
+      const {error}=await admin.from('financial_installments').update(updates).eq('id', installment.id).eq('law_firm_id', config.law_firm_id);
+      if(error)throw error;
     }
 
     await admin.from('webhook_events').insert({
