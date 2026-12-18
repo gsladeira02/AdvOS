@@ -846,7 +846,7 @@ export function WhatsappThread({
       link_assinatura: conversation?.signature_url || '',
       telefone_escritorio: conversation?.law_firm_phone || '',
       escritorio: conversation?.law_firm_name || 'escritório',
-    });
+    }, template);
   }
 
   function templateMessageFromText(raw: string) {

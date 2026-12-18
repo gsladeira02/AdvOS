@@ -1,45 +1,18 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { renderMessageTemplate } from '@/lib/messageTemplates';
+import { prepareMessageTemplate } from '@/lib/messageTemplates';
 import { whatsappShareUrl, whatsappUrl } from '@/lib/whatsapp';
 import Link from 'next/link';
 
 export type ChargeTemplateOption = {
   id: string;
   name: string;
+  slug?: string | null;
   body: string;
   meta_template_name?: string | null;
   meta_template_language?: string | null;
 };
-
-function templateVariableValues(body: string, values: Record<string, string>) {
-  const matches = Array.from(String(body || '').matchAll(/{{\s*([a-zA-Z0-9_]+)\s*}}/g));
-  const canonicalOrder = [
-    'primeiro_nome', 'cliente', 'parcela', 'valor', 'vencimento',
-    'servico', 'link_asaas', 'link_assinatura', 'escritorio',
-    'telefone_escritorio', 'usuario', 'usuario_nome_completo',
-  ];
-  const namedKeys: string[] = [];
-  for (const match of matches) {
-    const key = String(match[1] || '').trim();
-    if (!/^\d+$/.test(key) && key && !namedKeys.includes(key)) namedKeys.push(key);
-  }
-  const positionalKeys = namedKeys.length ? namedKeys : canonicalOrder;
-  const byPosition = new Map<number, string>();
-  for (const match of matches) {
-    const key = String(match[1] || '').trim();
-    if (/^\d+$/.test(key)) byPosition.set(Number(key), key);
-  }
-  const maxPosition = Math.max(0, ...Array.from(byPosition.keys()));
-  if (maxPosition) {
-    return Array.from({ length: maxPosition }, (_, index) => {
-      const valueKey = positionalKeys[index];
-      return String(values[valueKey] ?? '—').trim() || '—';
-    });
-  }
-  return namedKeys.map((key) => String(values[key] ?? '—').trim() || '—');
-}
 
 function WhatsAppIcon() {
   return (
@@ -96,14 +69,13 @@ escritorio: props.firmName || 'escritório',
     };
   }, [props.clientName, props.installmentLabel, props.amount, props.dueDate, props.asaasUrl, props.firmName, props.firmPhone, props.userName]);
 
-  const message = useMemo(() => {
-    if (!selectedTemplate?.body) return '';
-    return renderMessageTemplate(selectedTemplate.body, contextValues);
+  const { message, parameters: templateParameters } = useMemo(() => {
+    if (!selectedTemplate?.body) return { message: '', parameters: [] };
+    return prepareMessageTemplate(selectedTemplate.body, contextValues, selectedTemplate);
   }, [selectedTemplate, contextValues]);
 
   const metaTemplateName = String(selectedTemplate?.meta_template_name || '').trim();
   const metaTemplateLanguage = String(selectedTemplate?.meta_template_language || 'pt_BR').trim() || 'pt_BR';
-  const templateParameters = useMemo(() => templateVariableValues(selectedTemplate?.body || '', contextValues), [selectedTemplate, contextValues]);
 
   const whatsappHref = props.phone ? whatsappUrl(props.phone, message) : whatsappShareUrl(message);
 

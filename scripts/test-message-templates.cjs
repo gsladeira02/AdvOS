@@ -1,0 +1,74 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const { test, after } = require('node:test');
+
+const root = path.resolve(__dirname, '..');
+const out = mkdtempSync(path.join(tmpdir(), 'advos-message-templates-'));
+after(() => rmSync(out, { recursive: true, force: true }));
+execFileSync(process.execPath, [
+  require.resolve('typescript/bin/tsc'), 'src/lib/messageTemplates.ts',
+  '--target', 'ES2017', '--lib', 'ESNext,DOM', '--module', 'commonjs',
+  '--skipLibCheck', '--outDir', out,
+], { cwd: root, stdio: 'inherit' });
+const { prepareMessageTemplate, renderMessageTemplate, DEFAULT_MESSAGE_TEMPLATES } = require(path.join(out, 'messageTemplates.js'));
+
+const values = {
+  cliente: 'Cliente Exemplo',
+  usuario: 'Gabriel Exemplo',
+  parcela: 'Parcela 3/10',
+  valor: 'R$ 250,00',
+  vencimento_iso: '2026-12-10',
+};
+const overdue = 'Olá, {{1}}, tudo bem?\nMeu nome é {{2}}.\nIdentificamos que o pagamento da parcela com vencimento em {{3}}, no valor de {{4}}, referente a {{5}}, encontra-se em aberto.';
+const overdueIdentity = { meta_template_name: 'cobranca_vencida' };
+
+test('cobrança vencida usa a ordem do modelo aprovado na Meta', () => {
+  const { message, parameters } = prepareMessageTemplate(overdue, values, overdueIdentity);
+  assert.deepEqual(parameters, ['Cliente', 'Gabriel', '10/12/2026', 'R$ 250,00', '3/10']);
+  assert.match(message, /Meu nome é Gabriel/);
+  assert.match(message, /vencimento em 10\/12\/2026, no valor de R\$ 250,00, referente a 3\/10/);
+  assert.equal(message, overdue.replace(/{{(\d+)}}/g, (_, index) => parameters[Number(index) - 1]));
+  assert.equal(renderMessageTemplate(overdue, values, overdueIdentity), message);
+  assert.equal((message.match(/\bparcela\b/gi) || []).length, 1);
+});
+
+test('lembrete de hoje não repete parcela e mantém quatro parâmetros', () => {
+  const body = 'Olá, {{1}}! A parcela {{2}} do seu contrato, no valor de {{3}}, vence hoje ({{4}}).';
+  const { message, parameters } = prepareMessageTemplate(body, values, { meta_template_name: 'lembrete_pagamento' });
+  assert.deepEqual(parameters, ['Cliente', '3/10', 'R$ 250,00', '10/12/2026']);
+  assert.equal(message, 'Olá, Cliente! A parcela 3/10 do seu contrato, no valor de R$ 250,00, vence hoje (10/12/2026).');
+});
+
+test('rótulo é removido quando já existe no modelo, sem perder número', () => {
+  for (const parcela of ['3/10', 'Parcela 3/10', 'parcela: parcela 3/10', 'PARCELA - 3/10']) {
+    const { message, parameters } = prepareMessageTemplate('Parcela: {{parcela}}', { ...values, parcela });
+    assert.equal(message, 'Parcela: 3/10');
+    assert.deepEqual(parameters, ['3/10']);
+  }
+});
+
+test('rótulo aparece apenas uma vez quando o modelo não o inclui antes da variável', () => {
+  for (const parcela of ['3/10', 'Parcela 3/10', 'Parcela parcela 3/10']) {
+    const { message, parameters } = prepareMessageTemplate('Referente a {{parcela}}', { ...values, parcela });
+    assert.equal(message, 'Referente a Parcela 3/10');
+    assert.deepEqual(parameters, ['Parcela 3/10']);
+  }
+});
+
+test('modelo local nomeado continua funcional e data ISO vira data brasileira', () => {
+  const message = renderMessageTemplate(DEFAULT_MESSAGE_TEMPLATES[0].body, { ...values, vencimento_iso: '', vencimento: '2026-12-10' });
+  assert.match(message, /Parcela: 3\/10\nValor: R\$ 250,00\nVencimento: 10\/12\/2026/);
+  assert.doesNotMatch(message, /{{/);
+});
+
+test('modelo posicional genérico mantém ordem anterior e não desloca campos vazios', () => {
+  const result = prepareMessageTemplate('{{1}} - {{2}} - {{3}} - {{4}} - {{5}}', { ...values, cliente: '', primeiro_nome: 'Teste' });
+  assert.deepEqual(result.parameters, ['Teste', '—', 'Parcela 3/10', 'R$ 250,00', '10/12/2026']);
+});
+
+test('descrição sem rótulo nem número permanece intacta', () => {
+  assert.equal(prepareMessageTemplate('Referente a {{parcela}}', { parcela: 'Entrada contratual' }).message, 'Referente a Entrada contratual');
+});
