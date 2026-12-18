@@ -1,16 +1,19 @@
 from playwright.sync_api import sync_playwright, expect
-import json
+import re
+expect.set_options(timeout=20000)
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
  page=context.new_page()
  page.set_default_timeout(15000)
  errors=[]
- page.on('pageerror',lambda error:errors.append(str(error)))
+ page.on('pageerror',lambda error:(errors.append(str(error)),print('PAGE ERROR:',error,flush=True)))
+ page.on('console',lambda msg:print('CONSOLE:',msg.type,msg.text,flush=True) if msg.type in ('error','warning') else None)
+ page.on('requestfailed',lambda req:print('REQUEST FAILED:',req.url,req.failure,flush=True))
  origin='http://127.0.0.1:3112'
  def mock_app(route):
   route.fulfill(status=302,headers={'Location':origin+'/desktop-test/frame?advos-window=1'})
- page.route('**/app/**',mock_app)
+ page.route(re.compile(r'^http://127\.0\.0\.1:3112/app/'),mock_app)
  page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
  calls=[]
  def finance(route):
@@ -23,8 +26,13 @@ with sync_playwright() as p:
  def send(route):
   sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'externalId':'wamid-teste'})
  page.route('**/api/whatsapp/send',send)
- page.goto(origin+'/desktop-test')
- expect(page.locator('.os-clock')).not_to_be_empty()
+ response=page.goto(origin+'/desktop-test',wait_until='load')
+ assert response and response.status==200,(page.url,response.status if response else None)
+ try:
+  expect(page.locator('.os-clock')).not_to_be_empty()
+ except Exception:
+  print('PAGE URL:',page.url,'TITLE:',page.title(),'BODY:',page.locator('body').inner_text()[:2000],flush=True)
+  raise
  page.locator('.os-dock-item[title="Dashboard"]').click()
  frame=page.frame_locator('iframe[title="Dashboard"]')
  expect(frame.get_by_label('Rascunho')).to_be_visible()

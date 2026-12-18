@@ -6,11 +6,14 @@ if test -e "$fixture"; then echo "Fixture already exists; refusing to overwrite"
 mkdir -p "$fixture/frame"
 cp scripts/browser-fixture/desktop-page.tsx.txt "$fixture/page.tsx"
 cp scripts/browser-fixture/frame-page.tsx.txt "$fixture/frame/page.tsx"
-ADVOS_ALLOW_SAME_ORIGIN_FRAMES=true npm run dev -- --hostname 127.0.0.1 --port 3112 > /tmp/advos-browser-test-server.log 2>&1 &
+ADVOS_ALLOW_SAME_ORIGIN_FRAMES=true npm run build >/tmp/advos-browser-test-build.log 2>&1 || { cat /tmp/advos-browser-test-build.log; rm -rf "$fixture"; exit 1; }
+ADVOS_ALLOW_SAME_ORIGIN_FRAMES=true npm run start -- --hostname 127.0.0.1 --port 3112 > /tmp/advos-browser-test-server.log 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; rm -rf "$fixture"' EXIT
+trap 'code=$?; if test "$code" -ne 0; then cat /tmp/advos-browser-test-server.log; fi; kill "$pid" 2>/dev/null || true; rm -rf "$fixture"' EXIT
+ready=false
 for attempt in $(seq 1 60); do
- if curl -fsS http://127.0.0.1:3112/desktop-test >/dev/null; then break; fi
+ if curl -fsS http://127.0.0.1:3112/desktop-test >/dev/null; then ready=true; break; fi
  sleep 1
 done
+test "$ready" = true
 python3 scripts/test-desktop-browser.py
