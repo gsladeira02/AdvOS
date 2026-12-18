@@ -492,9 +492,12 @@ async function sendWhatsAppMediaByUploadedId(input: {
   mediaId: string;
   caption?: string | null;
   fileName?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const endpoint = `${input.config.baseUrl}/${input.config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal:input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${input.config.token}`,
@@ -510,7 +513,8 @@ async function sendWhatsAppMediaByUploadedId(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   return payload;
@@ -528,6 +532,7 @@ export async function sendWhatsAppMediaBuffer(input: {
   sentBy?: string | null;
   storagePath?: string | null;
   mediaUrl?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -553,6 +558,7 @@ export async function sendWhatsAppMediaBuffer(input: {
     mediaId,
     caption: input.caption,
     fileName: input.fileName,
+    dispatch:input.dispatch,
   });
 
   const externalId = payload?.messages?.[0]?.id || null;
@@ -604,6 +610,7 @@ export async function sendWhatsAppMedia(input: {
   clientId?: string | null;
   sentBy?: string | null;
   storagePath?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -619,7 +626,9 @@ export async function sendWhatsAppMedia(input: {
 
   const type = mediaTypeFromMime(String(input.mimeType || ''), String(input.fileName || ''));
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal:input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.token}`,
@@ -635,7 +644,8 @@ export async function sendWhatsAppMedia(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   const externalId = payload?.messages?.[0]?.id || null;

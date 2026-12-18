@@ -106,3 +106,11 @@ test('client panel scopes financial records and validates message visibility bef
  assert.match(route,/source:'whatsapp',related_entity:'whatsapp_conversation'/);
  assert.doesNotMatch(route,/from\('financial_installments'\)\.(insert|update|delete)/);
 });
+test('ambiguous media dispatch does not remove the stored attachment, and partial forwards are not automatically retried',()=>{
+ const media=fs.readFileSync('src/app/api/whatsapp/send-media/route.ts','utf8');
+ const forward=fs.readFileSync('src/app/api/whatsapp/messages/forward/route.ts','utf8');
+ assert.match(media,/reserveWhatsappRequest/);
+ assert.match(media,/if\(!dispatched\|\|error instanceof MetaSendRejectedError\)await admin\.storage/);
+ assert.match(forward,/sentCount===0&&\(!dispatched/);
+ assert.match(forward,/finishWhatsappRequest\(reservation,retryAllowed\?'rejected':'uncertain'\)/);
+});

@@ -1185,6 +1185,16 @@ export function WhatsappThread({
     setForwardSending(false);
   }
 
+  async function outboundRequest(kind:string,identity:unknown){
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity)));
+    const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+    const key='advos:wa:'+kind+':'+threadIdentity+':'+currentUserId;
+    let requestId='';
+    try{const stored=JSON.parse(sessionStorage.getItem(key)||'null');if(stored?.fingerprint===fingerprint)requestId=stored.id;}catch{}
+    if(!requestId)requestId=crypto.randomUUID();
+    try{sessionStorage.setItem(key,JSON.stringify({fingerprint,id:requestId}));}catch{}
+    return {requestId,clear:()=>{try{sessionStorage.removeItem(key);}catch{}}};
+  }
   async function forwardSelectedMessages() {
     if (!forwardTargetId || selectedForwardIds.size === 0) return;
     const target = (forwardTargets || []).find((item: any) => String(item?.id || item?.conversation_id || '') === String(forwardTargetId));
@@ -1198,6 +1208,7 @@ export function WhatsappThread({
 
     setForwardSending(true);
     try {
+      const request=await outboundRequest('forward',[phone,target?.client_id||target?.clients?.id||null,selectedMessages.map(item=>item.id).sort()]);
       const response = await fetch('/api/whatsapp/messages/forward', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1205,9 +1216,11 @@ export function WhatsappThread({
           messageIds: selectedMessages.map((message: any) => message.id),
           targetPhone: phone,
           targetClientId: target?.client_id || target?.clients?.id || null,
+          requestId:request.requestId,
         }),
       });
       const result = await response.json().catch(() => ({}));
+      if(result?.retryAllowed===true||(response.ok&&result?.ok))request.clear();
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível encaminhar as mensagens.');
       setFeedback(null);notifyWhatsAppSent(result,target?.clients?.name||target?.lead_name||phone);
       cancelForwardSelection();
@@ -1327,7 +1340,11 @@ export function WhatsappThread({
 
   async function sendFileMessage(caption: string, selectedFile: File | null = file, options: { recordedAudio?: boolean } = {}) {
     if (!selectedFile) throw new Error('Nenhum arquivo selecionado.');
+    const digest=await crypto.subtle.digest('SHA-256',await selectedFile.arrayBuffer());
+    const fileHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+    const request=await outboundRequest('media',[conversation.phone,conversation.client_id,caption,Boolean(options.recordedAudio),selectedFile.name,selectedFile.type,fileHash]);
     const form = new FormData();
+    form.set('requestId',request.requestId);
     form.set('file', selectedFile);
     form.set('phone', conversation.phone || '');
     form.set('client_id', conversation.client_id || '');
@@ -1338,7 +1355,7 @@ export function WhatsappThread({
     try { return await new Promise<any>((resolve,reject)=>{
       const xhr=new XMLHttpRequest();xhr.open('POST','/api/whatsapp/send-media');xhr.responseType='json';
       xhr.upload.onprogress=event=>{if(event.lengthComputable)setUploadProgress(Math.round(event.loaded/event.total*100));};
-      xhr.onload=()=>{const result=xhr.response;if(xhr.status>=200&&xhr.status<300&&result?.ok)resolve(result);else reject(new Error(result?.error||'Não foi possível enviar arquivo.'));};
+      xhr.onload=()=>{const result=xhr.response;if(result?.retryAllowed===true||(xhr.status>=200&&xhr.status<300&&result?.ok))request.clear();if(xhr.status>=200&&xhr.status<300&&result?.ok)resolve(result);else reject(new Error(result?.error||'Não foi possível enviar arquivo.'));};
       xhr.onerror=()=>reject(new Error('Conexão interrompida. Confira o histórico antes de reenviar.'));
       xhr.onabort=()=>reject(new Error('Envio interrompido. Confira o histórico antes de reenviar.'));
       xhr.send(form);
