@@ -6,6 +6,7 @@ import { WhatsappThread, type WhatsappTemplateOption } from '@/components/Whatsa
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { WhatsappSettingsCenter } from '@/components/WhatsappSettingsCenter';
 import { ClientAvatar } from '@/components/ClientAvatar';
+import { notifyWhatsAppSent } from '@/lib/desktopNotifications';
 
 function titleFor(conversation: any) {
   return conversation?.clients?.name || conversation?.lead?.name || conversation?.lead_name || conversation?.phone || 'Conversa';
@@ -173,7 +174,7 @@ export function WhatsappCentralClient({
     setBatchBusy(true);setError(null);
     const failures:string[]=[];
     if((action==='mark_read'||action==='mark_unread')&&batchIds.has(selectedIdRef.current))closeConversation();
-    for(const id of batchIds){
+    for(const id of Array.from(batchIds)){
       try{
         const mark=action==='mark_read'||action==='mark_unread';
         const preference=action==='archive'||action==='unarchive'?'archived':action==='mute'||action==='unmute'?'muted':'pinned';
@@ -210,6 +211,20 @@ export function WhatsappCentralClient({
       setPersonalFlags(flags);setPersonalAvailable(true);
     }).catch(()=>{});
     return()=>{cancelled=true;if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);};
+  },[currentUserId]);
+
+  useEffect(()=>{
+    let stopped=false,busy=false;
+    async function delayedConfirmations(){
+      if(stopped||busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try{
+        const response=await fetch('/api/whatsapp/confirmed-notices',{method:'POST',cache:'no-store'});
+        const result=await response.json();if(!stopped&&response.ok&&result.ok)for(const notice of result.notices||[])notifyWhatsAppSent({ok:true,externalId:notice.externalId},notice.name);
+      }catch{}finally{busy=false;}
+    }
+    void delayedConfirmations();const timer=window.setInterval(delayedConfirmations,20000);
+    return()=>{stopped=true;window.clearInterval(timer);};
   },[currentUserId]);
 
   const [searchMessages, setSearchMessages] = useState(false);

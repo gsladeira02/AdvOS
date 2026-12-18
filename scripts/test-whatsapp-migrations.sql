@@ -17,11 +17,13 @@ insert into public.whatsapp_messages(id,law_firm_id,conversation_id,external_id,
 \ir ../supabase/v9_86_whatsapp_personal_preferences.sql
 \ir ../supabase/v9_87_whatsapp_scheduling_receipts.sql
 \ir ../supabase/v9_88_whatsapp_client_links.sql
+\ir ../supabase/v9_89_whatsapp_confirmed_notices.sql
 -- Reapplication is safe and leaves existing message history intact.
 \ir ../supabase/v9_85_whatsapp_history_receipts.sql
 \ir ../supabase/v9_86_whatsapp_personal_preferences.sql
 \ir ../supabase/v9_87_whatsapp_scheduling_receipts.sql
 \ir ../supabase/v9_88_whatsapp_client_links.sql
+\ir ../supabase/v9_89_whatsapp_confirmed_notices.sql
 set role service_role;
 insert into public.whatsapp_personal_preferences(law_firm_id,auth_user_id,target_kind,target_id,conversation_id,preference,value) values
 ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','conversation','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000004','draft','Rascunho A'),
@@ -71,4 +73,11 @@ begin
  raise exception 'Invalid link accepted';
  exception when check_violation then null;
  end;
+end $$;
+
+do $$
+begin
+ if (select count(*) from public.whatsapp_claim_confirmed_notices('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003'))<>0 then raise exception 'Notice leaked to other employee';end if;
+ if (select count(*) from public.whatsapp_claim_confirmed_notices('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'))<>1 then raise exception 'Confirmed notice missing';end if;
+ if (select count(*) from public.whatsapp_claim_confirmed_notices('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'))<>0 then raise exception 'Duplicate confirmed notice';end if;
 end $$;

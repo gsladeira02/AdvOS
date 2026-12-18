@@ -17,6 +17,7 @@ with sync_playwright() as p:
   path='/desktop-test/whatsapp' if '/app/whatsapp' in route.request.url else '/desktop-test/frame'
   route.fulfill(status=302,headers={'Location':origin+path+'?advos-window=1'})
  page.route(re.compile(r'^http://127\.0\.0\.1:3112/app/'),mock_app)
+ page.route('**/api/whatsapp/confirmed-notices',lambda route:route.fulfill(json={'ok':True,'notices':[]}))
  page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
  conversations=[{'id':f'0a000000-0000-4000-8000-{i:012d}','phone':f'550000000{i:02d}','department':'atendimento','last_message_at':'2026-12-18T11:00:00Z','last_message_body':'Mensagem de teste','last_message_direction':'inbound','unread_count':0} for i in range(25)]
  def synthetic_messages(target):
