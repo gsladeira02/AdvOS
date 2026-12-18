@@ -3,3 +3,46 @@ const source=ts.transpileModule(fs.readFileSync('src/lib/desktopNotifications.ts
 test('only official confirmed IDs create internal notices',()=>{const events=[];const exports={};const window={dispatchEvent:e=>events.push(e)};window.parent=window;vm.runInNewContext(source,{exports,window,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}}});for(const value of [{ok:true,message:{id:'local'}},{ok:true,externalId:'wamid.fake',localOnly:true},{ok:false,externalId:'wamid.fake'},{ok:true,externalId:'wamid.fake',message:{status:'failed'}}])exports.notifyWhatsAppSent(value,'Teste');assert.equal(events.length,0);exports.notifyWhatsAppSent({ok:true,externalId:'wamid.test'},'Teste');assert.equal(events.length,1);assert.equal(events[0].detail.text,'Mensagem enviada para Teste');assert.equal(exports.addNotice([events[0].detail],events[0].detail).length,1);});
 test('reply sends Meta context and guards cross-conversation original',()=>{const s=fs.readFileSync('src/lib/whatsappApi.ts','utf8');assert.match(s,/context: \{ message_id: replyExternalId \}/);assert.match(s,/normalizeBrazilPhone\(originalConversation.phone\) !== to/);});
 test('webhook guards status writes and never fills missing receipts with local time',()=>{const s=fs.readFileSync('src/app/api/webhooks/whatsapp/route.ts','utf8');assert.match(s,/\.in\('status',allowed\[next\]\)/);assert.match(s,/\.is\(field,null\)/);assert.doesNotMatch(s,/status\.timestamp \|\| Date\.now/);});
+
+
+function loadHistoryModule(){
+  const compiled=ts.transpileModule(fs.readFileSync('src/lib/whatsappHistory.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+  const exports={};vm.runInNewContext(compiled,{exports,require:()=>({enrichMessagesWithSenderProfiles:async(_admin,_firm,messages)=>messages})});return exports;
+}
+test('history cursor preserves fractional seconds and rejects filter injection',()=>{
+  const {parseHistoryCursor,historySearchPattern}=loadHistoryModule();
+  const id='7a7183bc-284d-42a5-91c0-94dc8d4ca733';
+  const date='2026-12-18T12:00:00.123456+00:00';
+  assert.equal(parseHistoryCursor(date+'|'+id).date,date);
+  assert.throws(()=>parseHistoryCursor(date+'|'+id+',id.gt.0'));
+  assert.throws(()=>parseHistoryCursor('2026-12-18|'+id));
+  assert.equal(historySearchPattern('a%_b'),'%'+'a\\%\\_b'+'%');
+});
+test('history pagination uses tenant, conversation and personal hides; raw cursor includes hidden last row',async()=>{
+  const {loadWhatsappHistory}=loadHistoryModule();
+  const calls=[];
+  const rows=Array.from({length:81},(_,i)=>({id:String(i),created_at:'2026-12-18T12:00:00.123456+00:00'}));
+  const admin={from(table){const q={};for(const method of ['select','eq','is','order','limit','or','ilike','in'])q[method]=(...args)=>{calls.push([table,method,...args]);return q};q.then=resolve=>resolve({data:table==='whatsapp_messages'?rows:[{message_id:'79'}],error:null});return q;}};
+  const result=await loadWhatsappHistory(admin,'firm','user','conversation','','recibo');
+  assert.equal(result.messages.length,79);
+  assert.equal(result.messages[0].id,'78');
+  assert.equal(result.nextCursor,rows[79].created_at+'|79');
+  assert.deepEqual(Array.from(result.excludedMessageIds),['79']);
+  assert.ok(calls.some(c=>c.join('|')==='whatsapp_messages|eq|law_firm_id|firm'));
+  assert.ok(calls.some(c=>c.join('|')==='whatsapp_messages|eq|conversation_id|conversation'));
+  assert.ok(calls.some(c=>c.join('|')==='whatsapp_message_user_hides|eq|auth_user_id|user'));
+});
+test('two messages with identical content and timestamps remain independent unless IDs match',()=>{
+  const thread=fs.readFileSync('src/components/WhatsappThread.tsx','utf8');
+  const same=thread.slice(thread.indexOf('function sameMessage('),thread.indexOf('function isValidMp3File('));
+  const compiled=ts.transpileModule(same+'\nexports.compare=sameMessage;', {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+  const exports={};vm.runInNewContext(compiled,{exports});
+  const first={id:'one',external_id:'wamid.one',body:'Olá',created_at:'2026-12-18T12:00:00Z'};
+  assert.equal(exports.compare(first,{...first,id:'two',external_id:'wamid.two'}),false);
+  assert.equal(exports.compare(first,{...first,id:'two'}),true);
+});
+test('duplicate inbound delivery relies on database uniqueness and increments unread only for new messages',()=>{
+  const source=fs.readFileSync('src/app/api/webhooks/whatsapp/route.ts','utf8');
+  assert.match(source,/error\.code !== '23505'/);
+  assert.match(source,/savedInbound\.inserted \? await admin/);
+});

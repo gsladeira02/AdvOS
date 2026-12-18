@@ -24,7 +24,7 @@ function initials(name: string) {
 function shortTime(value?: string) {
   if (!value) return 'Sem mensagens';
   try {
-    return new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   } catch {
     return '';
   }
@@ -35,17 +35,17 @@ function conversationListTime(value?: string) {
   try {
     const date = new Date(value);
     const now = new Date();
-    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startMessageDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const diffDays = Math.round((startToday.getTime() - startMessageDay.getTime()) / 86400000);
-
-    if (diffDays === 0) return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const zone = 'America/Sao_Paulo';
+    const dayKey = (d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+    const dateKey=dayKey(date),todayKey=dayKey(now);
+    const diffDays=Math.round((Date.parse(todayKey)-Date.parse(dateKey))/86400000);
+    if (diffDays === 0) return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit',timeZone:zone });
     if (diffDays === 1) return 'Ontem';
     if (diffDays > 1 && diffDays < 7) {
-      const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+      const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short',timeZone:zone }).replace('.', '');
       return weekday.charAt(0).toUpperCase() + weekday.slice(1);
     }
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: date.getFullYear() === now.getFullYear() ? undefined : '2-digit' });
+    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: dateKey.slice(0,4) === todayKey.slice(0,4) ? undefined : '2-digit',timeZone:zone });
   } catch {
     return '';
   }
@@ -907,3 +907,4 @@ export function WhatsappCentralClient({
     </div>
   );
 }
+

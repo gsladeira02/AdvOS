@@ -1,7 +1,7 @@
 'use client';
 import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -119,37 +119,24 @@ function WhatsappAudioPlayer({ src, className = 'w-[260px] max-w-full' }: { src:
   );
 }
 
+const BRASILIA_TIME_ZONE = 'America/Sao_Paulo';
 function messageTime(value?: string) {
-  if (!value) return '';
-  try {
-    return new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  return new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: BRASILIA_TIME_ZONE });
 }
-
 function messageDayKey(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:BRASILIA_TIME_ZONE}).formatToParts(new Date(value));
+  return ['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value).join('-');
 }
-
 function messageDayLabel(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const now = new Date();
-  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const diffDays = Math.round((startToday.getTime() - startDate.getTime()) / 86400000);
-
-  if (diffDays === 0) return 'Hoje';
-  if (diffDays === 1) return 'Ontem';
-  if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' });
-  }
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  const key = messageDayKey(value);
+  const today = messageDayKey(new Date().toISOString());
+  const days = Math.round((Date.parse(today) - Date.parse(key)) / 86400000);
+  if (days === 0) return 'Hoje';
+  if (days === 1) return 'Ontem';
+  return new Date(value).toLocaleDateString('pt-BR', {day:'2-digit',month:key.slice(0,4)===today.slice(0,4)?'long':'2-digit',...(key.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{}),timeZone:BRASILIA_TIME_ZONE});
 }
 
 function normalizeShortcut(value: string) {
@@ -222,6 +209,7 @@ function mergeMessageRecord(current: MessageListItem, incoming: MessageListItem)
     ...current,
     ...incoming,
     status: bestStatus(current?.status, incoming?.status) || incoming?.status || current?.status,
+    sent_at: incoming?.sent_at || current?.sent_at || null,
     delivered_at: incoming?.delivered_at || current?.delivered_at || null,
     read_at: incoming?.read_at || current?.read_at || null,
     error_message: incoming?.error_message || current?.error_message || null,
@@ -286,14 +274,8 @@ function sameMessage(a: any, b: any) {
   if (!a || !b) return false;
   if (a.id && b.id && String(a.id) === String(b.id)) return true;
   if (a.external_id && b.external_id && String(a.external_id) === String(b.external_id)) return true;
-  const aTime = new Date(a.created_at || 0).getTime();
-  const bTime = new Date(b.created_at || 0).getTime();
-  const closeTime = Number.isFinite(aTime) && Number.isFinite(bTime) && Math.abs(aTime - bTime) < 120000;
-  return closeTime
-    && String(a.direction || '') === String(b.direction || '')
-    && String(a.body || '') === String(b.body || '')
-    && String(a.message_type || '') === String(b.message_type || '')
-    && String(a.file_name || '') === String(b.file_name || '');
+  // Never infer identity from text, filenames or timestamps. Two genuine messages may match all three.
+  return false;
 }
 
 function isValidMp3File(file?: File | null) {
@@ -496,14 +478,7 @@ function appendMessagePreservingHistory(currentMessages: MessageListItem[], newM
   let inserted = false;
 
   for (const item of currentMessages || []) {
-    const sameId = newMessage.id && item.id && String(item.id) === String(newMessage.id);
-    const sameExternal = newMessage.external_id && item.external_id && String(item.external_id) === String(newMessage.external_id);
-    const sameLocalEquivalent = item.optimistic
-      && item.direction === newMessage.direction
-      && item.body === newMessage.body
-      && Math.abs(new Date(item.created_at || 0).getTime() - new Date(newMessage.created_at || 0).getTime()) < 120000;
-
-    if (sameId || sameExternal || sameLocalEquivalent || stableMessageKey(item) === key) {
+    if (sameMessage(item, newMessage) || stableMessageKey(item) === key) {
       if (!inserted) {
         next.push(mergeMessageRecord(item, newMessage));
         inserted = true;
@@ -595,6 +570,13 @@ export function WhatsappThread({
   const [replyId, setReplyId] = useState<string | null>(null);
   const [messageQuery, setMessageQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState<MessageListItem[] | null>(null);
+  const [searchCursor, setSearchCursor] = useState<string | null>(null);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [filePreview, setFilePreview] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [forwardSelectionMode, setForwardSelectionMode] = useState(false);
   const [selectedForwardIds, setSelectedForwardIds] = useState<Set<string>>(() => new Set());
   const [forwardTargetId, setForwardTargetId] = useState('');
@@ -620,10 +602,19 @@ export function WhatsappThread({
   const recordingStartedAtRef = useRef(0);
   const messagePressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
-  const threadLoadingRef = useRef(false);
+  const threadLoadingRef = useRef<string | null>(null);
+  const activeConversationId = useRef('');
+  activeConversationId.current = String(conversation?.id || '');
+  const historyCursorInitialized = useRef(false);
+  const olderScrollAnchor = useRef<{height:number;top:number} | null>(null);
+  const suppressNewMessages = useRef(false);
+  const knownIndex = useRef(0);
+  const itemsRef = useRef(items); itemsRef.current = items;
+  const pendingSendRef = useRef(false);
+  const searchTermRef = useRef('');searchTermRef.current = searchOpen ? messageQuery.trim() : '';
   const appliedDraftRef = useRef('');
 
-  const visibleItems = items || [];
+  const visibleItems = searchOpen && messageQuery.trim() && searchResults !== null ? searchResults : items || [];
   const menuMessage = visibleItems.find(item => String(item.id) === menuId);
   const infoMessage = visibleItems.find(item => String(item.id) === infoId);
   const replyMessage = visibleItems.find(item => String(item.id) === replyId);
@@ -634,7 +625,7 @@ export function WhatsappThread({
   function quotedMessage(message: any) {
     const originalId = message?.raw_payload?.context?.id || message?.raw_payload?.context?.message_id;
     if (!originalId) return null;
-    const original = visibleItems.find(item => item.external_id === originalId);
+    const original = items.find(item => item.external_id === originalId) || visibleItems.find(item => item.external_id === originalId);
     return original ? String(original.body || '[' + original.message_type + ']') : 'Mensagem original indisponível';
   }
   const selectedForwardMessage = visibleItems.find((message: any) => selectedForwardIds.has(String(message?.id || '')));
@@ -681,16 +672,23 @@ export function WhatsappThread({
 
   async function refreshThreadMessages(silent = true) {
     const conversationId = String(conversation?.id || '');
-    if (!conversationId || threadLoadingRef.current) return;
-    threadLoadingRef.current = true;
+    if (!conversationId || conversation?.virtual || threadLoadingRef.current === conversationId) return;
+    threadLoadingRef.current = conversationId;
     try {
       const params = new URLSearchParams({ conversationId, _: String(Date.now()) });
+      const known = itemsRef.current.map(item=>String(item.id||'')).filter(id=>/^[0-9a-f-]{36}$/i.test(id));
+      if (known.length) { const offset = knownIndex.current % known.length; params.set('known',known.slice(offset,offset+80).join(','));knownIndex.current=offset+80; }
       const response = await fetch(`/api/whatsapp/messages?${params.toString()}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' },
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível atualizar a conversa.');
+      if (activeConversationId.current !== conversationId) return;
+      if (!historyCursorInitialized.current) {
+        historyCursorInitialized.current = true;
+        setHistoryCursor(result.nextCursor || null);
+      }
       const nextConversationId = String(result.conversationId || result.selectedId || conversationId);
       if (nextConversationId && nextConversationId !== conversationId) {
         onSent?.(nextConversationId);
@@ -702,13 +700,71 @@ export function WhatsappThread({
         if (!serverMessages.length) return retained;
         return mergeMessageLists(serverMessages, retained);
       });
+      setSearchResults(current=>current ? current.filter(item=>!excludedMessageIds.has(String(item.id))).map(item=>{const fresh=serverMessages.find((row:any)=>sameMessage(row,item));return fresh?mergeMessageRecord(item,fresh):item;}) : current);
       if (!silent) setFeedback('Conversa atualizada.');
     } catch (error: any) {
       if (!silent) setFeedback(error?.message || 'Erro ao atualizar conversa.');
     } finally {
-      threadLoadingRef.current = false;
+      if (threadLoadingRef.current === conversationId) threadLoadingRef.current = null;
     }
   }
+
+  useEffect(() => {
+    if (!file) {setFilePreview('');return;}
+    const url = URL.createObjectURL(file); setFilePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  useEffect(() => {
+    const term = messageQuery.trim();
+    const id = String(conversation?.id || '');
+    setSearchResults(null);setSearchCursor(null);setSearchLoading(false);
+    if (!searchOpen || !term || !id || conversation?.virtual) return;
+    const controller = new AbortController();
+    setSearchLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/whatsapp/messages?' + new URLSearchParams({conversationId:id,q:term}),{signal:controller.signal,cache:'no-store'});
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Não foi possível pesquisar.');
+        if (!controller.signal.aborted && activeConversationId.current===id) {setSearchResults(result.messages||[]);setSearchCursor(result.nextCursor||null);}
+      } catch (error:any) {if (!controller.signal.aborted) setFeedback(error.message || 'Não foi possível pesquisar.');}
+      finally {if (!controller.signal.aborted) setSearchLoading(false);}
+    }, 260);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  }, [searchOpen,messageQuery,conversation?.id]);
+
+  async function loadOlder(search = false) {
+    const cursor = search ? searchCursor : historyCursor;
+    const id = String(conversation?.id || '');
+    if (!cursor || !id || historyLoading || searchLoading) return;
+    if (search) setSearchLoading(true); else setHistoryLoading(true);
+    const term = messageQuery.trim();
+    try {
+      const params = new URLSearchParams({conversationId:id,before:cursor});
+      if(search) params.set('q',term);
+      const response = await fetch('/api/whatsapp/messages?'+params,{cache:'no-store'});
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Não foi possível carregar mensagens.');
+      if (activeConversationId.current !== id) return;
+      if(search) {
+        if(searchTermRef.current!==term)return;
+        setSearchResults(current=>mergeMessageLists(result.messages||[],current||[]));setSearchCursor(result.nextCursor||null);
+      } else {
+        const node=scrollRef.current;
+        if(node) olderScrollAnchor.current={height:node.scrollHeight,top:node.scrollTop};
+        suppressNewMessages.current=true;
+        setItems(current=>mergeMessageLists(result.messages||[],current));
+        setHistoryCursor(result.nextCursor||null);
+      }
+    } catch(error:any) {setFeedback(error.message || 'Não foi possível carregar mensagens.');}
+    finally {if(search)setSearchLoading(false);else setHistoryLoading(false);}
+  }
+
+  useLayoutEffect(()=>{
+    const anchor=olderScrollAnchor.current,node=scrollRef.current;
+    if(anchor&&node){node.scrollTop=anchor.top+node.scrollHeight-anchor.height;olderScrollAnchor.current=null;}
+  },[items,historyCursor]);
 
   useEffect(() => {
     const draft = String(initialDraft || '').trim();
@@ -727,8 +783,8 @@ export function WhatsappThread({
   }, [initialDraft, conversation?.id, onDraftApplied]);
 
   useEffect(() => {
-    if (!live) return;
     refreshThreadMessages(true);
+    if (!live) return;
     const interval = window.setInterval(() => refreshThreadMessages(true), 900);
     const onFocus = () => refreshThreadMessages(true);
     const onVisibility = () => {
@@ -791,7 +847,7 @@ export function WhatsappThread({
     setFeedback(null);
     setReactionOpenId(null);
     setDeleteOpenId(null);
-    setMenuId(null); setInfoId(null); setReplyId(null); setMessageQuery(''); setSearchOpen(false);
+    setMenuId(null); setInfoId(null); setReplyId(null); setMessageQuery(''); setSearchOpen(false);setSearchResults(null);setSearchCursor(null);
     cancelForwardSelection();
     setTranscriptionProgressById({});
     if (conversationId && !conversation?.virtual) {
@@ -816,6 +872,7 @@ export function WhatsappThread({
     const nearBottom = distanceFromBottom < 80;
     setIsAtBottom(nearBottom);
     if (nearBottom) setNewMessagesBelow(false);
+    if (node.scrollTop < 30 && !searchOpen && historyCursor && !historyLoading) void loadOlder();
   }
 
   useEffect(() => {
@@ -823,6 +880,8 @@ export function WhatsappThread({
   }, [conversation?.id]);
 
   useEffect(() => {
+    if (suppressNewMessages.current) { suppressNewMessages.current=false;return; }
+    if (searchOpen && messageQuery.trim()) return;
     if (isAtBottom) {
       window.setTimeout(() => scrollToBottom('smooth'), 0);
     } else {
@@ -1118,6 +1177,7 @@ export function WhatsappThread({
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível apagar.');
       setItems((current) => current.filter((item: any) => item.id !== messageId));
+      setSearchResults(current=>current?.filter(item=>item.id!==messageId)||null);
       setFeedback(result?.warning || (scope === 'for_me' ? 'Mensagem apagada apenas para você.' : 'Mensagem apagada para todos no AdvOS.'));
       onSent?.(conversation?.id);
     } catch (error: any) {
@@ -1137,7 +1197,7 @@ export function WhatsappThread({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível limpar conversa.');
-      setItems([]);
+      setItems([]);setSearchResults([]);setHistoryCursor(null);setSearchCursor(null);
       setFeedback('Conversa limpa no AdvOS.');
       onSent?.(conversation.id);
     } catch (error: any) {
@@ -1193,10 +1253,15 @@ export function WhatsappThread({
     form.set('caption', caption || '');
     if (options.recordedAudio) form.set('recorded_audio', '1');
 
-    const response = await fetch('/api/whatsapp/send-media', { method: 'POST', body: form });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível enviar arquivo.');
-    return result;
+    setUploadProgress(0);
+    try { return await new Promise<any>((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();xhr.open('POST','/api/whatsapp/send-media');xhr.responseType='json';
+      xhr.upload.onprogress=event=>{if(event.lengthComputable)setUploadProgress(Math.round(event.loaded/event.total*100));};
+      xhr.onload=()=>{const result=xhr.response;if(xhr.status>=200&&xhr.status<300&&result?.ok)resolve(result);else reject(new Error(result?.error||'Não foi possível enviar arquivo.'));};
+      xhr.onerror=()=>reject(new Error('Conexão interrompida. Confira o histórico antes de reenviar.'));
+      xhr.onabort=()=>reject(new Error('Envio interrompido. Confira o histórico antes de reenviar.'));
+      xhr.send(form);
+    }); } finally {setUploadProgress(null);}
   }
 
   function optimisticFileMessage(result: any, selectedFile: File, message = ''): MessageListItem {
@@ -1226,8 +1291,10 @@ export function WhatsappThread({
   }
 
   async function sendRecordedAudio(audioFile: File) {
-    if (sending) return;
+    if (sending || pendingSendRef.current) return;
+    pendingSendRef.current=true;
     if (!(await isRealMp3File(audioFile))) {
+      pendingSendRef.current=false;
       setFeedback('O áudio ainda não é um MP3 real. Apague, grave novamente, aguarde aparecer “Áudio pronto em MP3” e escute a prévia antes de enviar.');
       return;
     }
@@ -1247,7 +1314,7 @@ export function WhatsappThread({
     } catch (error: any) {
       const detail=error?.message||'Erro ao enviar áudio.';setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
-      setSending(false);
+      pendingSendRef.current=false;setSending(false);
     }
   }
 
@@ -1341,6 +1408,7 @@ export function WhatsappThread({
   }
 
   async function send() {
+    if(pendingSendRef.current)return;
     const message = templateMessageFromText(text);
     if((modelDraft||previewTemplate)&&(message.includes('—')||/{{[^}]+}}/.test(message))){setText(message);setModelDraft(true);setFeedback('Complete os campos do modelo antes de enviar.');return;}
     if ((!message && !file && !recordedAudio) || sending) return;
@@ -1353,7 +1421,7 @@ export function WhatsappThread({
       await sendRecordedAudio(recordedAudio.file);
       return;
     }
-    setSending(true);
+    pendingSendRef.current=true;setSending(true);
     setFeedback(null);
     try {
       let result: any;
@@ -1393,7 +1461,7 @@ export function WhatsappThread({
     } catch (error: any) {
       const detail=error?.message||'Erro ao enviar pela API oficial.';setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
-      setSending(false);
+      pendingSendRef.current=false;setSending(false);
     }
   }
 
@@ -1553,7 +1621,7 @@ export function WhatsappThread({
   }
 
   return (
-    <div className="whatsapp-thread relative flex h-full min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-[#efe7dc] shadow-sm">
+    <div className="whatsapp-thread relative flex h-full min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-[#efe7dc] shadow-sm" onDragOver={event=>{if(!isClosed&&event.dataTransfer.types.includes('Files'))event.preventDefault();}} onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();if(isClosed||sending||recording||recordedAudio||replyId)return;const dropped=event.dataTransfer.files;if(dropped.length!==1||file){setFeedback('Envie um arquivo por vez.');return;}setFile(dropped[0]);}}>
       <div className="whatsapp-thread-header flex items-center justify-between gap-3 border-b border-[#d7ded4] bg-[#075e54] px-3 py-2.5 text-white">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
@@ -1628,13 +1696,15 @@ export function WhatsappThread({
         </div>
       )}
 
-      {searchOpen && <div className="shrink-0 border-b bg-white p-2"><input autoFocus className="input w-full" value={messageQuery} onChange={event => setMessageQuery(event.target.value)} placeholder="Pesquisar no histórico carregado" aria-label="Pesquisar no histórico carregado"/><span className="text-[10px] text-slate-500">{messageQuery.trim() ? visibleItems.filter(m=>normalizeSearch(String(m.body||'')).includes(normalizeSearch(messageQuery))).length+' resultados' : ''}</span></div>}
+      {searchOpen && <div className="shrink-0 border-b bg-white p-2"><input autoFocus className="input w-full" value={messageQuery} onChange={event => setMessageQuery(event.target.value)} placeholder="Pesquisar nesta conversa" aria-label="Pesquisar nesta conversa"/>{messageQuery.trim() && <span className="text-[10px] text-slate-500">{searchLoading?'Pesquisando…':searchResults===null?'':visibleItems.length+' resultados carregados'}</span>}</div>}
       <div className="whatsapp-message-area relative min-h-0 flex-1">
         <div ref={scrollRef} onScroll={handleMessageScroll} className="whatsapp-message-scroll h-full overflow-y-scroll overscroll-contain bg-[radial-gradient(circle_at_top_left,rgba(7,94,84,.08),transparent_30%),#e5ddd5] px-3 py-3 pr-2">
-          {!visibleItems.length && <p className="mx-auto mt-5 max-w-md rounded-xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-slate-600 shadow-sm">Nenhuma mensagem nessa conversa ainda. Você já pode iniciar por aqui.</p>}
+          {(!searchOpen||!messageQuery.trim()) && historyCursor && <div className="mb-2 text-center"><button type="button" disabled={historyLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54] shadow-sm" onClick={()=>void loadOlder()}>{historyLoading?'Carregando…':'Mensagens anteriores'}</button></div>}
+          {searchOpen && messageQuery.trim() && searchCursor && <div className="mb-2 text-center"><button type="button" disabled={searchLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54]" onClick={()=>void loadOlder(true)}>Mais resultados</button></div>}
+          {!visibleItems.length && <p className="mx-auto mt-5 max-w-md rounded-xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-slate-600 shadow-sm">{searchOpen&&messageQuery.trim() ? (searchLoading ? "Pesquisando…" : "Nenhum resultado.") : "Nenhuma mensagem."}</p>}
           <div className="space-y-1.5 pb-2">
             {visibleItems.map((message: any, index: number) => {
-              if (messageQuery.trim() && !normalizeSearch(String(message.body || '')).includes(normalizeSearch(messageQuery))) return null;
+              if (searchOpen && messageQuery.trim() && searchResults===null && !normalizeSearch(String(message.body || '')).includes(normalizeSearch(messageQuery))) return null;
               const outbound = message.direction === 'outbound';
               const currentDayKey = messageDayKey(message.created_at);
               const previousDayKey = index > 0 ? messageDayKey(visibleItems[index - 1]?.created_at) : '';
@@ -1737,7 +1807,7 @@ export function WhatsappThread({
         {file && (
           <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#d7ded4] bg-white px-3 py-2 text-xs shadow-sm">
             <div className="flex min-w-0 items-center gap-2">
-              <FileText size={16} className="shrink-0 text-slate-600" />
+              {filePreview&&file.type.startsWith('image/')?<img className="h-14 w-14 rounded-lg object-cover" src={filePreview} alt="Prévia do arquivo"/>:filePreview&&file.type.startsWith('video/')?<video className="h-16 max-w-[100px] rounded-lg" src={filePreview} controls/>:filePreview&&file.type.startsWith('audio/')?<audio className="max-w-[130px]" src={filePreview} controls/>:<FileText size={16} className="shrink-0 text-slate-600" />}
               <div className="min-w-0">
                 <b className="break-safe block text-slate-900 leading-tight">{file.name}</b>
                 <span className="text-[10px] font-bold text-slate-500">{file.type || 'arquivo'} {file.name.toLowerCase().endsWith('.webp') ? '• será enviado como figurinha' : ''} {fileSizeLabel(file.size) ? `• ${fileSizeLabel(file.size)}` : ''}</span>
@@ -1793,7 +1863,7 @@ export function WhatsappThread({
           </button>
 
           <div className="relative flex-1">
-            <textarea ref={textareaRef} className="input min-h-[44px] resize-y rounded-[20px] border-transparent bg-white px-4 py-3 text-xs shadow-sm focus:border-[#25D366]" value={text} onPaste={(event) => { const image = Array.from(event.clipboardData.files).find(f=>f.type.startsWith('image/')); if(image&&!recordedAudio&&!sending){event.preventDefault();setFile(image);} }} onChange={(event) => { const value = event.target.value; setText(value); if(!value.trim())setModelDraft(false); setShortcutOpen(value.trimStart().startsWith('/')); setEmojiOpen(false); setStickerOpen(false); }} onFocus={() => { setShortcutOpen(text.trimStart().startsWith('/')); refreshThreadMessages(true); }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); send(); } if (event.key === 'Escape') { setShortcutOpen(false); setEmojiOpen(false); setStickerOpen(false); setAttachOpen(false); } }} placeholder={recordedAudio ? 'Escute o áudio e clique em enviar.' : file ? 'Legenda opcional. Ctrl + Enter envia.' : 'Mensagem ou / para modelo. Ctrl + Enter envia.'} />
+            <textarea ref={textareaRef} className="input min-h-[44px] resize-y rounded-[20px] border-transparent bg-white px-4 py-3 text-xs shadow-sm focus:border-[#25D366]" value={text} onPaste={(event) => { const image = Array.from(event.clipboardData.files).find(f=>f.type.startsWith('image/')); if(image&&!recordedAudio&&!sending&&!recording&&!replyId&&!file){event.preventDefault();setFile(image);} }} onChange={(event) => { const value = event.target.value; setText(value); if(!value.trim())setModelDraft(false); setShortcutOpen(value.trimStart().startsWith('/')); setEmojiOpen(false); setStickerOpen(false); }} onFocus={() => { setShortcutOpen(text.trimStart().startsWith('/')); refreshThreadMessages(true); }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); send(); } if (event.key === 'Escape') { setShortcutOpen(false); setEmojiOpen(false); setStickerOpen(false); setAttachOpen(false); } }} placeholder={recordedAudio ? 'Escute o áudio e clique em enviar.' : file ? 'Legenda opcional. Ctrl + Enter envia.' : 'Mensagem ou / para modelo. Ctrl + Enter envia.'} />
 
             {shortcutOpen && slashTerm !== null && (
               <div className="absolute bottom-[calc(100%+8px)] left-0 z-20 max-h-80 w-full overflow-auto rounded-2xl border border-[#d7ded4] bg-white p-2 shadow-xl">
@@ -1862,7 +1932,8 @@ export function WhatsappThread({
           </div>
         )}
 
-        <div className="whatsapp-composer-hint mt-2 min-h-[16px]">
+        {uploadProgress!==null&&<div className="mt-1 flex items-center gap-2"><progress aria-label="Progresso do arquivo" className="w-full" value={uploadProgress} max={100}/><span className="text-[10px] whitespace-nowrap">{uploadProgress===100?'Processando…':uploadProgress+'%'}</span></div>}
+        <div className="whatsapp-composer-hint mt-2">
           {recording ? <p className="break-safe text-[10px] font-black leading-relaxed text-red-600">Gravando áudio... {recordingSeconds}s — clique no botão vermelho para parar e escutar.</p> : feedback ? <p className="break-safe text-[10px] font-bold leading-relaxed text-slate-600">{feedback}</p> : null}
         </div>
       </div>
@@ -1876,6 +1947,7 @@ export function WhatsappThread({
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{startForwardSelection(menuMessage);setMenuId(null);}}>Selecionar / encaminhar</button>
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{void shareMessage(menuMessage);setMenuId(null);}}>Compartilhar</button>
           {menuMessage.external_id && <div className="flex flex-wrap gap-1 border-y border-slate-100 p-2">{reactionOptions.map(emoji=><button key={emoji} aria-label={'Reagir '+emoji} className="rounded p-1 hover:bg-slate-100" onClick={()=>{void reactToMessage(menuMessage,emoji);setMenuId(null);}}>{emoji}</button>)}{menuMessage.reaction_emoji && <button className="rounded px-2 py-1 text-[10px]" onClick={()=>{void reactToMessage(menuMessage,'');setMenuId(null);}}>Remover reação</button>}</div>}
+          {menuMessage.status==='failed'&&menuMessage.direction==='outbound'&&menuMessage.message_type==='text'&&!isClosed&&!recordedAudio&&!recording&&!file&&!sending&&<button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{if(text.trim()&&!window.confirm('Substituir o rascunho atual?'))return;const original=menuMessage.raw_payload?.context?.id;const quoted=original?items.find(item=>item.external_id===original):null;if(original&&!quoted){setFeedback('Carregue a mensagem original antes de reenviar a resposta.');setMenuId(null);return;}setText(String(menuMessage.body||''));setReplyId(quoted?String(quoted.id):null);setModelDraft(false);setMenuId(null);textareaRef.current?.focus();}}>Reenviar (revisar)</button>}
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{setInfoId(String(menuMessage.id));setMenuId(null);}}>Dados da mensagem</button>
           <button className="block w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50" onClick={()=>{void deleteMessage(String(menuMessage.id),'for_me');setMenuId(null);}}>Apagar para mim</button>
           <button className="block w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50" onClick={()=>{void deleteMessage(String(menuMessage.id),'for_everyone');setMenuId(null);}}>Apagar para todos no ADV-OS</button>
@@ -1904,3 +1976,4 @@ export function WhatsappThread({
     </div>
   );
 }
+

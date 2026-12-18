@@ -155,37 +155,16 @@ async function matchClient(lawFirmId: string, phone: string) {
 
 async function saveInboundMessage(admin: any, payload: any) {
   const externalId = String(payload.external_id || '').trim();
-  if (externalId) {
-    const { data: existing, error: existingError } = await admin
-      .from('whatsapp_messages')
-      .select('id')
-      .eq('law_firm_id', payload.law_firm_id)
-      .eq('external_id', externalId)
-      .maybeSingle();
-
-    if (existingError) throw new Error(existingError.message);
-
-    if (existing?.id) {
-      const { data, error } = await admin
-        .from('whatsapp_messages')
-        .update({ ...payload, updated_at: new Date().toISOString() })
-        .eq('id', existing.id)
-        .eq('law_firm_id', payload.law_firm_id)
-        .select('*')
-        .single();
-      if (error) throw new Error(error.message);
-      return data;
-    }
-  }
-
-  const { data, error } = await admin
-    .from('whatsapp_messages')
-    .insert(payload)
-    .select('*')
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data;
+  if (!externalId) throw new Error('Mensagem recebida sem identificador da Meta.');
+  // A restrição UNIQUE em whatsapp_messages.external_id decide a concorrência.
+  // Reentregas não sobrescrevem o conteúdo nem são contadas como novas.
+  const { data, error } = await admin.from('whatsapp_messages').insert(payload).select('*').single();
+  if (!error) return { message: data, inserted: true };
+  if (error.code !== '23505') throw error;
+  const {data: existing,error: existingError} = await admin.from('whatsapp_messages')
+    .select('*').eq('law_firm_id',payload.law_firm_id).eq('external_id',externalId).maybeSingle();
+  if (existingError || !existing) throw existingError || error;
+  return {message:existing,inserted:false};
 }
 
 export async function POST(req: Request) {
@@ -314,7 +293,7 @@ export async function POST(req: Request) {
           ? new Date(Number(message.timestamp) * 1000).toISOString()
           : new Date().toISOString();
 
-        const savedInboundMessage = await saveInboundMessage(admin, {
+        const savedInbound = await saveInboundMessage(admin, {
           law_firm_id: lawFirmId,
           conversation_id: conversation.id,
           client_id: client?.id || null,
@@ -331,6 +310,8 @@ export async function POST(req: Request) {
           storage_path: cachedMedia?.storagePath || null,
           created_at: messageCreatedAt,
         });
+
+        const savedInboundMessage=savedInbound.message;
 
         // Contato desconhecido vira lead, nunca cliente automaticamente.
         let leadRecord: any = null;
@@ -389,7 +370,7 @@ export async function POST(req: Request) {
           ? (conversation?.closed_from_department === 'financeiro_juridico' ? 'financeiro_juridico' : 'atendimento')
           : (conversation?.department === 'financeiro_juridico' ? 'financeiro_juridico' : 'atendimento');
 
-        const { error: conversationUpdateError } = await admin
+        const { error: conversationUpdateError } = savedInbound.inserted ? await admin
           .from('whatsapp_conversations')
           .update({
             client_id: client?.id || conversation.client_id || null,
@@ -397,12 +378,11 @@ export async function POST(req: Request) {
             status: 'aberta',
             department: reopenedDepartment,
             closed_at: null,
-            last_message_at: messageCreatedAt,
-            unread_count: Number(conversation.unread_count || 0) + 1,
+            ...(savedInbound.inserted ? {last_message_at: conversation.last_message_at && Date.parse(conversation.last_message_at) > Date.parse(messageCreatedAt) ? conversation.last_message_at : messageCreatedAt, unread_count: Number(conversation.unread_count || 0) + 1} : {}),
             updated_at: new Date().toISOString(),
           })
           .eq('id', conversation.id)
-          .eq('law_firm_id', lawFirmId);
+          .eq('law_firm_id', lawFirmId) : {error:null};
 
         if (conversationUpdateError) throw new Error(conversationUpdateError.message);
 
@@ -433,8 +413,8 @@ export async function POST(req: Request) {
         const eventAt = Number.isFinite(ms) && ms > 0 && ms < 8640000000000000 ? new Date(ms).toISOString() : null;
         const target = () => admin.from('whatsapp_messages');
         // As datas são independentes: uma entrega atrasada pode chegar após a leitura.
-        if (eventAt && (next === 'delivered' || next === 'read')) {
-          const field = next === 'delivered' ? 'delivered_at' : 'read_at';
+        if (eventAt && (next === 'sent' || next === 'delivered' || next === 'read')) {
+          const field = next === 'sent' ? 'sent_at' : next === 'delivered' ? 'delivered_at' : 'read_at';
           const {error: receiptError} = await target().update({[field]:eventAt,updated_at:now})
             .eq('law_firm_id',lawFirmId).eq('external_id',status.id).is(field,null);
           if (receiptError) throw receiptError;
@@ -461,3 +441,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true });
 }
+

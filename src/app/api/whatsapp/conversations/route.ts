@@ -8,8 +8,8 @@ import {
   isVirtualConversationId,
   virtualContactFromClient,
   loadVisibleConversations,
-  enrichMessagesWithSenderProfiles,
 } from '@/lib/whatsappConversations';
+import { loadWhatsappHistory } from '@/lib/whatsappHistory';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +60,7 @@ async function getClientForVirtual(admin: any, lawFirmId: string, virtualId: str
 
 export async function GET(req: Request) {
   try {
-    const { profile } = await getCurrentProfile();
+    const { session, profile } = await getCurrentProfile();
     const admin = createAdminSupabase();
     const url = new URL(req.url);
     const requestedId = url.searchParams.get('conversationId') || '';
@@ -113,16 +113,8 @@ export async function GET(req: Request) {
     let messages: any[] = [];
 
     if (selected?.id && !selected.virtual) {
-      const { data, error } = await admin
-        .from('whatsapp_messages')
-        .select('*')
-        .eq('law_firm_id', profile.law_firm_id)
-        .eq('conversation_id', selected.id)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: true });
-
-      if (error) throw new Error(error.message);
-      messages = await enrichMessagesWithSenderProfiles(admin, profile.law_firm_id, data || []);
+      const page = await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, selected.id);
+      messages = page.messages;
 
       if (Number(selected.unread_count || 0) > 0) {
         await admin
@@ -146,3 +138,4 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Erro ao carregar conversas.') }, { status: 400 });
   }
 }
+
