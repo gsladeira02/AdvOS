@@ -425,27 +425,28 @@ export async function POST(req: Request) {
 
       for (const status of value?.statuses || []) {
         const now = new Date().toISOString();
-        const updates: any = {
-          status: status.status || 'status',
-          // Não sobrescrever raw_payload: ele contém o conteúdo original da mensagem.
-          // Em localizações, por exemplo, latitude/longitude ficam ali para o histórico do AdvOS.
-          updated_at: now,
-        };
-        if (status.status === 'delivered') updates.delivered_at = new Date(Number(status.timestamp || Date.now() / 1000) * 1000).toISOString();
-        if (status.status === 'read') updates.read_at = new Date(Number(status.timestamp || Date.now() / 1000) * 1000).toISOString();
-        const statusError = status.errors?.[0];
-        if (statusError) {
-          updates.status = 'failed';
-          updates.error_message = statusError.error_data?.details || statusError.message || statusError.title || `Erro ${statusError.code || ''}`.trim();
+        const next = status.errors?.length ? 'failed' : String(status.status || '');
+        const allowed: Record<string,string[]> = {sent:['sent','pending','queued','accepted'], failed:['sent','pending','queued','accepted','failed'], delivered:['sent','pending','queued','accepted','failed','delivered'], read:['sent','pending','queued','accepted','failed','delivered','read']};
+        if (!status.id || !allowed[next]) continue;
+        const seconds = Number(status.timestamp);
+        const ms = seconds * 1000;
+        const eventAt = Number.isFinite(ms) && ms > 0 && ms < 8640000000000000 ? new Date(ms).toISOString() : null;
+        const target = () => admin.from('whatsapp_messages');
+        // As datas são independentes: uma entrega atrasada pode chegar após a leitura.
+        if (eventAt && (next === 'delivered' || next === 'read')) {
+          const field = next === 'delivered' ? 'delivered_at' : 'read_at';
+          const {error: receiptError} = await target().update({[field]:eventAt,updated_at:now})
+            .eq('law_firm_id',lawFirmId).eq('external_id',status.id).is(field,null);
+          if (receiptError) throw receiptError;
         }
-
-        const { data: updatedMessage } = await admin
-          .from('whatsapp_messages')
-          .update(updates)
-          .eq('law_firm_id', lawFirmId)
-          .eq('external_id', status.id)
-          .select('id,conversation_id')
-          .maybeSingle();
+        const statusError = status.errors?.[0];
+        const updates: any = { status: next, updated_at: now };
+        if (next === 'failed') updates.error_message = statusError?.error_data?.details || statusError?.message || statusError?.title || (statusError?.code ? 'Erro '+statusError.code : null);
+        if (next === 'delivered' || next === 'read') updates.error_message = null;
+        const {data: updatedMessage,error: updateError} = await target().update(updates)
+          .eq('law_firm_id',lawFirmId).eq('external_id',status.id).in('status',allowed[next])
+          .select('id,conversation_id').maybeSingle();
+        if (updateError) throw updateError;
 
         if (updatedMessage?.conversation_id) {
           await admin

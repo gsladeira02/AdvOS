@@ -34,12 +34,14 @@ export async function POST(req: Request) {
 
     const phone = str(body.phone || body.to);
     const message = str(body.message);
+    const replyToId = str(body.replyToId) || null;
     const clientId = str(body.client_id || body.clientId) || null;
     const templateName = str(body.template_name || body.templateName || body.meta_template_name || body.metaTemplateName);
     const templateLanguage = str(body.template_language || body.templateLanguage || body.meta_template_language || body.metaTemplateLanguage) || 'pt_BR';
     const templateParameters = arrayOfStrings(body.template_parameters || body.templateParameters || body.parameters);
     const forceTemplate = Boolean(body.force_template || body.forceTemplate || body.mode === 'template');
 
+    if (replyToId && (forceTemplate || (templateName && !message))) throw new SecurityError('Respostas citadas estão disponíveis para mensagens de texto na janela de atendimento.', 400);
     if (forceTemplate || (templateName && !message)) {
       const result = await sendWhatsAppTemplate({
         lawFirmId: profile.law_firm_id,
@@ -62,11 +64,12 @@ export async function POST(req: Request) {
         message,
         clientId,
         sentBy: session.user.id,
+        replyToId,
       });
       return NextResponse.json({ ok: true, sent_as: 'text', ...result });
     } catch (error: any) {
       const textError = error?.message || 'Erro ao enviar WhatsApp.';
-      if (templateName && isCustomerCareWindowError(textError)) {
+      if (!replyToId && templateName && isCustomerCareWindowError(textError)) {
         const result = await sendWhatsAppTemplate({
           lawFirmId: profile.law_firm_id,
           to: phone,

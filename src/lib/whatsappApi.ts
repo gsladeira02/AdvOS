@@ -148,6 +148,7 @@ export async function sendWhatsAppText(input: {
   clientId?: string | null;
   sentBy?: string | null;
   automation?: { ruleId?: string | null; ruleName?: string | null } | null;
+  replyToId?: string | null;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -160,6 +161,18 @@ export async function sendWhatsAppText(input: {
   const body = String(input.message || '').trim();
   if (!body) throw new Error('Mensagem vazia.');
 
+  let replyExternalId: string | null = null;
+  if (input.replyToId) {
+    const admin = createAdminSupabase();
+    const { data: original, error } = await admin.from('whatsapp_messages')
+      .select('external_id,conversation_id,status').eq('law_firm_id', input.lawFirmId)
+      .eq('id', input.replyToId).is('deleted_at', null).maybeSingle();
+    if (error || !original?.external_id || original.status === 'failed') throw new Error('Mensagem original indisponível para resposta.');
+    const { data: originalConversation, error: conversationError } = await admin.from('whatsapp_conversations')
+      .select('phone').eq('law_firm_id', input.lawFirmId).eq('id', original.conversation_id).maybeSingle();
+    if (conversationError || !originalConversation || normalizeBrazilPhone(originalConversation.phone) !== to) throw new Error('A mensagem original pertence a outra conversa.');
+    replyExternalId = original.external_id;
+  }
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -172,6 +185,7 @@ export async function sendWhatsAppText(input: {
       recipient_type: 'individual',
       to,
       type: 'text',
+      ...(replyExternalId ? { context: { message_id: replyExternalId } } : {}),
       text: {
         preview_url: true,
         body,
@@ -201,7 +215,7 @@ export async function sendWhatsAppText(input: {
     sent_by: input.sentBy || null,
     raw_payload: input.automation
       ? { ...payload, advos: { automated: true, auto_reply_rule_id: input.automation.ruleId || null, auto_reply_rule_name: input.automation.ruleName || 'Resposta automática' } }
-      : payload,
+      : replyExternalId ? { ...payload, context: { id: replyExternalId } } : payload,
   }).select('*').single();
 
   if (savedMessageError) throw new Error(savedMessageError.message);

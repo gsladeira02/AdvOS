@@ -10,8 +10,8 @@ export function isDesktopNotice(value:unknown):value is DesktopNotice{
 }
 export function notifyWhatsAppSent(result:any, name?:string|null){
   if(!result?.ok)return;
-  const id=String(result.externalId||result.message?.external_id||result.message?.id||'');
-  if(!id)return;
+  const id=String(result.externalId||result.payload?.messages?.[0]?.id||'');
+  if(!id.startsWith('wamid.')||result.localOnly||result.message?.status==='failed')return;
   publish({id:'whatsapp:'+id,text:'Mensagem enviada para '+(name?.trim()||'cliente'),kind:'success',at:Date.now()});
 }
 export function notifyWhatsAppError(text:string){
