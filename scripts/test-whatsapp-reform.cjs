@@ -46,3 +46,17 @@ test('duplicate inbound delivery relies on database uniqueness and increments un
   assert.match(source,/error\.code !== '23505'/);
   assert.match(source,/savedInbound\.inserted \? await admin/);
 });
+test('personal preferences keep drafts separate from shared conversations and scope both reads and writes',()=>{
+  const source=fs.readFileSync('src/app/api/whatsapp/preferences/route.ts','utf8');
+  const sql=fs.readFileSync('supabase/v9_86_whatsapp_personal_preferences.sql','utf8');
+  assert.match(source,/\.eq\('law_firm_id',profile.law_firm_id\)\.eq\('auth_user_id',session.user.id\)/);
+  assert.match(source,/\.neq\('preference','draft'\)/);
+  assert.match(sql,/primary key \(law_firm_id,auth_user_id,target_kind,target_id,preference\)/);
+  assert.match(sql,/revoke all on public.whatsapp_personal_preferences from anon,authenticated/);
+});
+test('global search returns tenant-scoped messages, excludes hidden records and does not mark as read',()=>{
+  const source=fs.readFileSync('src/app/api/whatsapp/search/route.ts','utf8');
+  assert.match(source,/\.eq\('law_firm_id',profile.law_firm_id\)\.is\('deleted_at',null\)/);
+  assert.match(source,/!hidden.has\(row.id\)/);
+  assert.doesNotMatch(source,/unread_count|\.update\(/);
+});

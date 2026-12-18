@@ -115,6 +115,7 @@ export async function GET(req: Request) {
     if (selected?.id && !selected.virtual) {
       const page = await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, selected.id);
       messages = page.messages;
+      if(!conversations.some((item:any)=>item.id===selected.id)&&messages.length)conversations=[selected,...conversations];
 
       if (Number(selected.unread_count || 0) > 0) {
         await admin
