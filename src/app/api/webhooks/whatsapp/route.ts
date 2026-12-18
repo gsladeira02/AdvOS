@@ -389,7 +389,7 @@ export async function POST(req: Request) {
         // Respostas automáticas são exclusivas para contatos que ainda são leads.
         // O log por regra+conversa impede disparos duplicados mesmo se a Meta
         // reenviar o webhook. Regras com palavra-chave usam o texto desta mensagem.
-        if (!client?.id) {
+        if (!client?.id && savedInbound.inserted) {
           await sendLeadAutoReplies(admin, {
             lawFirmId,
             conversationId: conversation.id,
@@ -404,37 +404,16 @@ export async function POST(req: Request) {
       }
 
       for (const status of value?.statuses || []) {
-        const now = new Date().toISOString();
         const next = status.errors?.length ? 'failed' : String(status.status || '');
-        const allowed: Record<string,string[]> = {sent:['sent','pending','queued','accepted'], failed:['sent','pending','queued','accepted','failed'], delivered:['sent','pending','queued','accepted','failed','delivered'], read:['sent','pending','queued','accepted','failed','delivered','read']};
-        if (!status.id || !allowed[next]) continue;
+        if (!status.id || !['sent','failed','delivered','read'].includes(next)) continue;
         const seconds = Number(status.timestamp);
         const ms = seconds * 1000;
         const eventAt = Number.isFinite(ms) && ms > 0 && ms < 8640000000000000 ? new Date(ms).toISOString() : null;
-        const target = () => admin.from('whatsapp_messages');
-        // As datas são independentes: uma entrega atrasada pode chegar após a leitura.
-        if (eventAt && (next === 'sent' || next === 'delivered' || next === 'read')) {
-          const field = next === 'sent' ? 'sent_at' : next === 'delivered' ? 'delivered_at' : 'read_at';
-          const {error: receiptError} = await target().update({[field]:eventAt,updated_at:now})
-            .eq('law_firm_id',lawFirmId).eq('external_id',status.id).is(field,null);
-          if (receiptError) throw receiptError;
-        }
         const statusError = status.errors?.[0];
-        const updates: any = { status: next, updated_at: now };
-        if (next === 'failed') updates.error_message = statusError?.error_data?.details || statusError?.message || statusError?.title || (statusError?.code ? 'Erro '+statusError.code : null);
-        if (next === 'delivered' || next === 'read') updates.error_message = null;
-        const {data: updatedMessage,error: updateError} = await target().update(updates)
-          .eq('law_firm_id',lawFirmId).eq('external_id',status.id).in('status',allowed[next])
-          .select('id,conversation_id').maybeSingle();
-        if (updateError) throw updateError;
-
-        if (updatedMessage?.conversation_id) {
-          await admin
-            .from('whatsapp_conversations')
-            .update({ updated_at: now })
-            .eq('law_firm_id', lawFirmId)
-            .eq('id', updatedMessage.conversation_id);
-        }
+        const details=next==='failed'?(statusError?.error_data?.details||statusError?.message||statusError?.title||(statusError?.code?'Erro '+statusError.code:null)):null;
+        const job=String(status.biz_opaque_callback_data||'').match(/^advos-schedule:([0-9a-f-]{36})$/i)?.[1]||null;
+        const {error:receiptError}=await admin.rpc('whatsapp_apply_receipt',{p_firm:lawFirmId,p_external:String(status.id),p_status:next,p_event_at:eventAt,p_error:details,p_job:job});
+        if(receiptError)throw receiptError;
       }
     }
   }

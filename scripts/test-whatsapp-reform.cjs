@@ -2,7 +2,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const source=ts.transpileModule(fs.readFileSync('src/lib/desktopNotifications.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 test('only official confirmed IDs create internal notices',()=>{const events=[];const exports={};const window={dispatchEvent:e=>events.push(e)};window.parent=window;vm.runInNewContext(source,{exports,window,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}}});for(const value of [{ok:true,message:{id:'local'}},{ok:true,externalId:'wamid.fake',localOnly:true},{ok:false,externalId:'wamid.fake'},{ok:true,externalId:'wamid.fake',message:{status:'failed'}}])exports.notifyWhatsAppSent(value,'Teste');assert.equal(events.length,0);exports.notifyWhatsAppSent({ok:true,externalId:'wamid.test'},'Teste');assert.equal(events.length,1);assert.equal(events[0].detail.text,'Mensagem enviada para Teste');assert.equal(exports.addNotice([events[0].detail],events[0].detail).length,1);});
 test('reply sends Meta context and guards cross-conversation original',()=>{const s=fs.readFileSync('src/lib/whatsappApi.ts','utf8');assert.match(s,/context: \{ message_id: replyExternalId \}/);assert.match(s,/normalizeBrazilPhone\(originalConversation.phone\) !== to/);});
-test('webhook guards status writes and never fills missing receipts with local time',()=>{const s=fs.readFileSync('src/app/api/webhooks/whatsapp/route.ts','utf8');assert.match(s,/\.in\('status',allowed\[next\]\)/);assert.match(s,/\.is\(field,null\)/);assert.doesNotMatch(s,/status\.timestamp \|\| Date\.now/);});
+test('webhook guards status writes and never fills missing receipts with local time',()=>{const s=fs.readFileSync('src/app/api/webhooks/whatsapp/route.ts','utf8');assert.match(s,/admin\.rpc\('whatsapp_apply_receipt'/);assert.match(s,/p_event_at:eventAt/);assert.doesNotMatch(s,/status\.timestamp \|\| Date\.now/);});
 
 
 function loadHistoryModule(){
@@ -72,4 +72,27 @@ test('official send validates recipient-client relationship before network call'
   const send=source.slice(source.indexOf('export async function sendWhatsAppText'),source.indexOf('export async function sendWhatsAppTemplate'));
   assert.ok(send.indexOf('await assertWhatsappRecipientClient')<send.indexOf('await fetch(endpoint'));
   assert.match(source,/\.eq\('law_firm_id',lawFirmId\)\.eq\('id',clientId\)/);
+});
+
+test('scheduler uses actual inbound Meta time, with strict 24 hour boundary',()=>{
+ const compiled=ts.transpileModule(fs.readFileSync('src/lib/whatsappScheduling.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+ const exports={};vm.runInNewContext(compiled,{exports});
+ const now=Date.parse('2026-12-18T12:00:00Z');
+ assert.equal(exports.inCustomerCareWindow((now-3600000)/1000,now),true);
+ assert.equal(exports.inCustomerCareWindow((now-86400000)/1000,now),false);
+ assert.equal(exports.inCustomerCareWindow(undefined,now),false);
+ assert.equal(exports.inCustomerCareWindow((now+1000)/1000,now),false);
+ assert.equal(exports.parseScheduleDate('2026-12-18T10:00:00-03:00',now),'2026-12-18T13:00:00.000Z');
+ assert.throws(()=>exports.parseScheduleDate('2026-12-18T10:00:00',now));
+ assert.throws(()=>exports.validateScheduledText('Olá {{1}}'));
+});
+test('worker claims atomically and does not requeue ambiguous sends',()=>{
+ const worker=fs.readFileSync('src/app/api/whatsapp/scheduled/dispatch/route.ts','utf8');
+ const sql=fs.readFileSync('supabase/v9_87_whatsapp_scheduling_receipts.sql','utf8');
+ assert.match(sql,/for update skip locked/i);
+ assert.match(worker,/timingSafeEqual/);
+ assert.match(worker,/state:'uncertain'/);
+ assert.match(worker,/inCustomerCareWindow\(row.raw_payload\?\.timestamp\)/);
+ assert.match(worker,/validateApproved:true/);
+ assert.doesNotMatch(worker,/state:'queued'/);
 });

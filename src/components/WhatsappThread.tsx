@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Check,
   CheckCheck,
+  CalendarClock,
   ChevronDown,
   Download,
   Forward,
@@ -31,6 +32,7 @@ import {
 import { renderMessageTemplate } from '@/lib/messageTemplates';
 import { WhatsappSpecialComposer, type WhatsappSpecialKind } from '@/components/WhatsappSpecialComposer';
 import { WhatsappCallPanel } from '@/components/WhatsappCallPanel';
+import { WhatsappSchedulePanel } from '@/components/WhatsappSchedulePanel';
 import { WhatsappConversationControls } from '@/components/WhatsappConversationControls';
 import { WhatsappLocationCard } from '@/components/WhatsappLocationCard';
 import { ClientAvatar } from '@/components/ClientAvatar';
@@ -189,6 +191,7 @@ function statusRank(status?: string | null) {
   if (value === 'read') return 4;
   if (value === 'delivered') return 3;
   if (value === 'sent') return 2;
+  if (value === 'pending') return 0;
   if (value === 'received') return 1;
   return 0;
 }
@@ -212,7 +215,7 @@ function mergeMessageRecord(current: MessageListItem, incoming: MessageListItem)
     sent_at: incoming?.sent_at || current?.sent_at || null,
     delivered_at: incoming?.delivered_at || current?.delivered_at || null,
     read_at: incoming?.read_at || current?.read_at || null,
-    error_message: incoming?.error_message || current?.error_message || null,
+    error_message: bestStatus(current?.status,incoming?.status)==='failed'?(incoming?.error_message||current?.error_message||null):null,
     media_url: incoming?.media_url || current?.media_url || null,
     storage_path: incoming?.storage_path || current?.storage_path || null,
     mime_type: incoming?.mime_type || current?.mime_type || null,
@@ -235,7 +238,7 @@ function StatusTicks({ status }: { status?: string | null }) {
   if (value === 'read') return <CheckCheck size={14} className="text-[#34b7f1]" aria-label="Lida" />;
   if (value === 'delivered') return <CheckCheck size={14} className="text-slate-500" aria-label="Entregue" />;
   if (value === 'sent') return <Check size={14} className="text-slate-500" aria-label="Enviada" />;
-  return <Check size={14} className="text-slate-400" aria-label="Pendente" />;
+  return <CalendarClock size={13} className="text-slate-400" aria-label="Pendente" />;
 }
 
 function mediaKind(message: any) {
@@ -601,6 +604,7 @@ export function WhatsappThread({
     setMenuId(null);
   }
 
+  const [scheduleOpen,setScheduleOpen]=useState(false);
   const [modelDraft,setModelDraft]=useState(false);
   const [items, setItems] = useState<MessageListItem[]>(messages || []);
   const [sending, setSending] = useState(false);
@@ -1292,7 +1296,16 @@ export function WhatsappThread({
     }
   }
 
+  const textSendRequest=useRef<{fingerprint:string;id:string}|null>(null);
   async function sendTextMessage(message: string) {
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([threadIdentity,message,replyId])));
+    const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+    const key="advos:wa:request:"+threadIdentity+":"+currentUserId;
+    let previous=textSendRequest.current;
+    try{if(!previous)previous=JSON.parse(sessionStorage.getItem(key)||"null");}catch{}
+    if(!previous||previous.fingerprint!==fingerprint)previous={fingerprint,id:crypto.randomUUID()};
+    textSendRequest.current=previous;
+    try{sessionStorage.setItem(key,JSON.stringify(previous));}catch{}
     const response = await fetch('/api/whatsapp/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1301,9 +1314,11 @@ export function WhatsappThread({
         client_id: conversation.client_id,
         message,
         replyToId: replyId,
+        requestId: previous.id,
       }),
     });
     const result = await response.json().catch(() => ({}));
+    if (result?.retryAllowed===true||(response.ok&&result?.ok)){textSendRequest.current=null;try{sessionStorage.removeItem(key);}catch{}}
     if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível enviar.');
     return result;
   }
@@ -1726,6 +1741,7 @@ export function WhatsappThread({
           </button>
           <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Pesquisar mensagens" onClick={() => {setGallery('');setSavedFilter('all');setSearchOpen(value => !value);setMessageQuery('');}}>⌕</button>
           <button type="button" aria-label="Arquivos compartilhados" title="Arquivos compartilhados" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white" onClick={()=>{setGallery(value=>value?'':'media');setSearchOpen(false);setMessageQuery('');setSavedFilter('all');}}><Paperclip size={15}/></button>
+          {!conversation?.virtual&&<button type="button" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white" aria-label="Agendamentos" title="Agendamentos" onClick={()=>setScheduleOpen(true)}><CalendarClock size={16}/></button>}
           <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20" onClick={clearConversation} title="Limpar conversa no AdvOS" disabled={conversation?.virtual}>
             <Trash2 size={14} />
           </button>
@@ -2008,6 +2024,8 @@ export function WhatsappThread({
       </div>
       )}
 
+      {scheduleOpen&&!conversation?.virtual&&<WhatsappSchedulePanel conversationId={threadIdentity} closed={isClosed} templates={templates} draft={text} onClose={()=>setScheduleOpen(false)}/>}
+
       {menuMessage && <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setMenuId(null)}>
         <div role="dialog" aria-label="Ações da mensagem" onClick={e=>e.stopPropagation()} className="w-64 max-w-full max-h-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-xs text-slate-800 shadow-xl">
           <div className="flex items-center justify-between px-2 py-1"><b>Mensagem</b><button type="button" aria-label="Fechar ações" onClick={()=>setMenuId(null)}><X size={15}/></button></div>
@@ -2031,8 +2049,8 @@ export function WhatsappThread({
         ['Entrega',receiptTime(infoMessage.delivered_at)],
         ['Visualização',receiptTime(infoMessage.read_at)],
         ['Responsável',senderNameForMessage(infoMessage)||'Contato'],
-        ['Origem',infoMessage.direction==='inbound'?'WhatsApp do contato':infoMessage.raw_payload?.messages?.[0]?.id?'API oficial': 'Não identificada'],
-        ['Status',({sent:'Enviada',delivered:'Entregue',read:'Visualizada',failed:'Falhou',received:'Recebida'} as Record<string,string>)[infoMessage.status]||'Não informado'],
+        ['Origem',infoMessage.direction==='inbound'?'WhatsApp do contato':infoMessage.raw_payload?.advos?.scheduled?'Agendamento • API oficial':infoMessage.raw_payload?.messages?.[0]?.id?'API oficial': 'Não identificada'],
+        ['Status',({pending:'Aguardando confirmação',sent:infoMessage.sent_at?'Enviada':'Aceita pela Meta',delivered:'Entregue',read:'Visualizada',failed:'Falhou',received:'Recebida'} as Record<string,string>)[infoMessage.status]||'Não informado'],
         ...(infoMessage.status==='failed'?[['Falha',infoMessage.error_message||'Motivo não informado']]:[])
       ].map(([label,value])=><div key={label} className="flex justify-between gap-3 border-b border-slate-100 pb-1"><dt className="text-slate-500">{label}</dt><dd className="text-right font-semibold break-words">{value}</dd></div>)}</dl></div></div>}
       {!isClosed && specialKind && (

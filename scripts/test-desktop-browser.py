@@ -1,6 +1,7 @@
 from playwright.sync_api import sync_playwright, expect
 import re
 from urllib.parse import urlparse,parse_qs
+from datetime import datetime,timedelta
 expect.set_options(timeout=20000)
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -49,6 +50,18 @@ with sync_playwright() as p:
   matches=[{**row,'conversation':conversations[0]} for row in synthetic_messages(conversations[0]['id']) if term.lower() in row['body'].lower()]
   route.fulfill(json={'ok':True,'matches':matches,'nextCursor':None})
  page.route('**/api/whatsapp/search?*',search_route)
+ scheduled={}
+ def schedule_route(route):
+  if route.request.method=='GET':
+   route.fulfill(json={'ok':True,'ready':True,'jobs':list(scheduled.values())});return
+  body=route.request.post_data_json
+  action=body['action'];job_id=body.get('id') or 'fixture-schedule'
+  if action=='cancel':
+   scheduled[job_id]['state']='cancelled';scheduled[job_id]['editable']=False
+  else:
+   scheduled[job_id]={'id':job_id,'body':body['body'],'mode':body['mode'],'scheduled_for':body['scheduledFor'],'state':'queued','editable':True}
+  route.fulfill(json={'ok':True,'id':job_id})
+ page.route('**/api/whatsapp/scheduled*',schedule_route)
  calls=[]
  def finance(route):
   if route.request.method=='GET':
@@ -218,6 +231,24 @@ with sync_playwright() as p:
  expect(thread.locator('textarea')).to_have_value('')
  f.locator('.whatsapp-list-scroll').locator('button').first.click()
  expect(thread.locator('textarea')).to_have_value('Rascunho privado de teste')
+ thread.get_by_role('button',name='Agendamentos',exact=True).click()
+ schedule=thread.get_by_role('dialog',name='Agendamentos')
+ expect(schedule).to_be_visible()
+ schedule.get_by_label('Texto da mensagem agendada').fill('Retorno de teste')
+ schedule.locator('input[type=datetime-local]').fill((datetime.now()+timedelta(days=2)).strftime('%Y-%m-%dT09:00'))
+ schedule.get_by_role('checkbox').check()
+ schedule.get_by_role('button',name='Agendar',exact=True).click()
+ expect(schedule.get_by_text('Agendada',exact=True)).to_be_visible()
+ schedule.get_by_role('button',name='Editar',exact=True).click()
+ schedule.get_by_label('Texto da mensagem agendada').fill('Retorno editado')
+ schedule.get_by_role('checkbox').check()
+ schedule.get_by_role('button',name='Salvar alterações').click()
+ expect(schedule.get_by_text('Retorno editado',exact=True)).to_be_visible()
+ page.once('dialog',lambda dialog:dialog.accept())
+ schedule.get_by_role('button',name='Cancelar',exact=True).click()
+ expect(schedule.get_by_text('Cancelada',exact=True)).to_be_visible()
+ schedule.get_by_label('Fechar agendamentos').click()
+ print('PASS scheduled message create, edit and cancel (mock API)',flush=True)
  f.get_by_role('button',name='Pesquisar todas as mensagens').click()
  f.get_by_role('textbox',name='Pesquisar no WhatsApp').fill('Mensagem repetida')
  expect(f.locator('.whatsapp-list-scroll').get_by_role('button')).to_have_count(2)
