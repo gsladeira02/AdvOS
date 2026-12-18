@@ -1,4 +1,9 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { createServerSupabase } from '@/lib/supabase/server';
+import { createAdminSupabase } from '@/lib/supabase/admin';
+import { shouldResumeLogin } from '@/lib/loginResume';
 
 type LoginPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -32,6 +37,18 @@ export default async function Login({ searchParams }: LoginPageProps) {
   const rawError = params?.error;
   const errorCode = Array.isArray(rawError) ? rawError[0] : rawError;
   const error = errorMessage(errorCode);
+  const cookieNames = (await cookies()).getAll().map(cookie => cookie.name);
+  const explicitLogout = params?.logout === '1' || (Array.isArray(params?.logout) && params.logout.includes('1'));
+  const resume = await shouldResumeLogin(explicitLogout, cookieNames, async () => {
+    const supabase = await createServerSupabase();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return false;
+    const admin = createAdminSupabase();
+    const { data: profile, error: profileError } = await admin.from('profiles')
+      .select('status').eq('auth_user_id', user.id).maybeSingle();
+    return !profileError && profile?.status === 'ativo';
+  });
+  if (resume) redirect('/app/dashboard');
 
   return (
     <main className="grid min-h-[100dvh] place-items-center px-4 py-6 sm:px-6">

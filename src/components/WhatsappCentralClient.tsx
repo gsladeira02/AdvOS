@@ -783,7 +783,7 @@ export function WhatsappCentralClient({
       )}
 
       {workspaceView === 'configuracoes' && canConfigure ? (
-        <WhatsappSettingsCenter
+        <div className="whatsapp-settings-scroll"><WhatsappSettingsCenter
           tags={tagCatalog}
           stages={leadStages}
           preferences={preferences}
@@ -793,10 +793,10 @@ export function WhatsappCentralClient({
           initialSection={initialSettingsSection}
           onSettingsChanged={(next) => { setTagCatalog(next.tags || []); setLeadStages(next.stages || []); setPreferences(next.preferences || {}); setAutoReplies(next.autoReplies || []); setLeadTracking(next.leadTracking || null); }}
           onTemplatesChanged={(next) => setTemplateOptions(next as WhatsappTemplateOption[])}
-        />
+        /></div>
       ) : (
-    <div className="whatsapp-central grid h-[calc(100dvh-168px)] min-h-[540px] min-w-0 gap-3 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
-      <section className={`whatsapp-panel flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'flex' : 'hidden md:flex'}`}>
+    <div className="whatsapp-central grid min-h-0 min-w-0 gap-3 overflow-hidden xl:grid-cols-[320px_minmax(0,1fr)]">
+      <section className={`whatsapp-panel whatsapp-conversation-list flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'is-list-open' : ''}`}>
         <div className="shrink-0 border-b border-[#d6ddd6] bg-[#f0f2f5] p-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
@@ -891,7 +891,7 @@ export function WhatsappCentralClient({
       </section>
 
       {selected ? (
-        <div key={String(selected?.id || selectedId)} className={`${mobileListOpen ? 'hidden md:block' : 'block'} h-full min-w-0`}>
+        <div key={String(selected?.id || selectedId)} className={`whatsapp-thread-pane h-full min-w-0 ${mobileListOpen ? '' : 'is-thread-open'}`}>
           <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter((template: any) => template.active !== false)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
         </div>
       ) : (
