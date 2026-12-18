@@ -141,6 +141,21 @@ export async function getWhatsAppConfig(lawFirmId: string): Promise<WhatsAppConf
   };
 }
 
+// A client identifier must belong to the active firm and the actual recipient.
+export async function assertWhatsappRecipientClient(lawFirmId:string, clientId:string|null|undefined, phone:string) {
+  if(!clientId)return;
+  const admin=createAdminSupabase();
+  const {data:client,error}=await admin.from('clients').select('id,phone,whatsapp')
+    .eq('law_firm_id',lawFirmId).eq('id',clientId).maybeSingle();
+  if(error||!client||![client.phone,client.whatsapp].some(value=>normalizeBrazilPhone(value||'')===phone)) {
+    throw new Error('O telefone não corresponde ao cliente informado.');
+  }
+}
+
+export class MetaSendRejectedError extends Error {}
+
+type DispatchMetadata = { callbackData?: string; beforeDispatch?: () => void; signal?: AbortSignal };
+
 export async function sendWhatsAppText(input: {
   lawFirmId: string;
   to: string;
@@ -148,6 +163,8 @@ export async function sendWhatsAppText(input: {
   clientId?: string | null;
   sentBy?: string | null;
   automation?: { ruleId?: string | null; ruleName?: string | null } | null;
+  replyToId?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -155,13 +172,32 @@ export async function sendWhatsAppText(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const body = String(input.message || '').trim();
   if (!body) throw new Error('Mensagem vazia.');
 
+  let replyExternalId: string | null = null;
+  if (input.replyToId) {
+    const admin = createAdminSupabase();
+    const { data: original, error } = await admin.from('whatsapp_messages')
+      .select('external_id,conversation_id,status').eq('law_firm_id', input.lawFirmId)
+      .eq('id', input.replyToId).is('deleted_at', null).maybeSingle();
+    if (error || !original?.external_id || original.status === 'failed') throw new Error('Mensagem original indisponível para resposta.');
+    if(input.sentBy){
+      const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id').eq('law_firm_id',input.lawFirmId).eq('auth_user_id',input.sentBy).eq('message_id',input.replyToId).maybeSingle();
+      if(hideError||hidden)throw new Error('Mensagem original indisponível para resposta.');
+    }
+    const { data: originalConversation, error: conversationError } = await admin.from('whatsapp_conversations')
+      .select('phone').eq('law_firm_id', input.lawFirmId).eq('id', original.conversation_id).maybeSingle();
+    if (conversationError || !originalConversation || normalizeBrazilPhone(originalConversation.phone) !== to) throw new Error('A mensagem original pertence a outra conversa.');
+    replyExternalId = original.external_id;
+  }
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal: input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.token}`,
@@ -172,6 +208,8 @@ export async function sendWhatsAppText(input: {
       recipient_type: 'individual',
       to,
       type: 'text',
+      ...(input.dispatch?.callbackData ? {biz_opaque_callback_data:input.dispatch.callbackData}:{}),
+      ...(replyExternalId ? { context: { message_id: replyExternalId } } : {}),
       text: {
         preview_url: true,
         body,
@@ -181,7 +219,8 @@ export async function sendWhatsAppText(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   const externalId = payload?.messages?.[0]?.id || null;
@@ -189,7 +228,7 @@ export async function sendWhatsAppText(input: {
   const admin = createAdminSupabase();
   const conversation = await getOrCreateConversation({ lawFirmId: input.lawFirmId, clientId: input.clientId, phone: to });
 
-  const { data: savedMessage, error: savedMessageError } = await admin.from('whatsapp_messages').insert({
+  let { data: savedMessage, error: savedMessageError } = await admin.from('whatsapp_messages').insert({
     law_firm_id: input.lawFirmId,
     conversation_id: conversation.id,
     client_id: input.clientId || conversation.client_id || null,
@@ -197,13 +236,17 @@ export async function sendWhatsAppText(input: {
     message_type: 'text',
     body,
     external_id: externalId,
-    status: 'sent',
+    status: payload?.messages?.[0]?.message_status==='held_for_quality_assessment'?'pending':'sent',
     sent_by: input.sentBy || null,
     raw_payload: input.automation
       ? { ...payload, advos: { automated: true, auto_reply_rule_id: input.automation.ruleId || null, auto_reply_rule_name: input.automation.ruleName || 'Resposta automática' } }
-      : payload,
+      : input.dispatch?.callbackData?.startsWith('advos-schedule:') ? {...payload,advos:{scheduled:true,job_id:input.dispatch.callbackData.slice('advos-schedule:'.length)}} : replyExternalId ? { ...payload, context: { id: replyExternalId } } : payload,
   }).select('*').single();
 
+  if(savedMessageError?.code==='23505'&&input.dispatch?.callbackData?.startsWith('advos-schedule:')){
+    const recovered=await admin.from('whatsapp_messages').select('*').eq('law_firm_id',input.lawFirmId).eq('conversation_id',conversation.id).eq('external_id',externalId).maybeSingle();
+    if(recovered.data&&!recovered.error){savedMessage=recovered.data;savedMessageError=null;}
+  }
   if (savedMessageError) throw new Error(savedMessageError.message);
 
   await admin
@@ -229,6 +272,7 @@ export async function sendWhatsAppTemplate(input: {
   validateApproved?: boolean;
   clientId?: string | null;
   sentBy?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -236,6 +280,7 @@ export async function sendWhatsAppTemplate(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const templateName = normalizeTemplateName(input.templateName);
@@ -246,6 +291,7 @@ export async function sendWhatsAppTemplate(input: {
     recipient_type: 'individual',
     to,
     type: 'template',
+    ...(input.dispatch?.callbackData ? {biz_opaque_callback_data:input.dispatch.callbackData}:{}),
     template: {
       name: templateName,
       language: { code: cleanTemplateLanguage(input.language) },
@@ -276,7 +322,9 @@ export async function sendWhatsAppTemplate(input: {
   if (components) payloadBody.template.components = components;
 
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal: input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.token}`,
@@ -287,7 +335,8 @@ export async function sendWhatsAppTemplate(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   const externalId = payload?.messages?.[0]?.id || null;
@@ -296,7 +345,7 @@ export async function sendWhatsAppTemplate(input: {
   const conversation = await getOrCreateConversation({ lawFirmId: input.lawFirmId, clientId: input.clientId, phone: to });
   const body = String(input.renderedBody || `[Template oficial: ${templateName}]`).trim();
 
-  const { data: savedMessage, error: savedMessageError } = await admin.from('whatsapp_messages').insert({
+  let { data: savedMessage, error: savedMessageError } = await admin.from('whatsapp_messages').insert({
     law_firm_id: input.lawFirmId,
     conversation_id: conversation.id,
     client_id: input.clientId || conversation.client_id || null,
@@ -304,16 +353,21 @@ export async function sendWhatsAppTemplate(input: {
     message_type: 'template',
     body,
     external_id: externalId,
-    status: 'sent',
+    status: payload?.messages?.[0]?.message_status==='held_for_quality_assessment'?'pending':'sent',
     sent_by: input.sentBy || null,
     raw_payload: {
       ...payload,
       advos_template_name: templateName,
       advos_template_language: cleanTemplateLanguage(input.language),
       advos_template_parameters: input.parameters || [],
+      ...(input.dispatch?.callbackData?.startsWith('advos-schedule:')?{advos:{scheduled:true,job_id:input.dispatch.callbackData.slice('advos-schedule:'.length)}}:{}),
     },
   }).select('*').single();
 
+  if(savedMessageError?.code==='23505'&&input.dispatch?.callbackData?.startsWith('advos-schedule:')){
+    const recovered=await admin.from('whatsapp_messages').select('*').eq('law_firm_id',input.lawFirmId).eq('conversation_id',conversation.id).eq('external_id',externalId).maybeSingle();
+    if(recovered.data&&!recovered.error){savedMessage=recovered.data;savedMessageError=null;}
+  }
   if (savedMessageError) throw new Error(savedMessageError.message);
 
   await admin
@@ -438,9 +492,12 @@ async function sendWhatsAppMediaByUploadedId(input: {
   mediaId: string;
   caption?: string | null;
   fileName?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const endpoint = `${input.config.baseUrl}/${input.config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal:input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${input.config.token}`,
@@ -456,7 +513,8 @@ async function sendWhatsAppMediaByUploadedId(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   return payload;
@@ -474,6 +532,7 @@ export async function sendWhatsAppMediaBuffer(input: {
   sentBy?: string | null;
   storagePath?: string | null;
   mediaUrl?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -481,6 +540,7 @@ export async function sendWhatsAppMediaBuffer(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const type = mediaTypeFromMime(String(input.mimeType || ''), String(input.fileName || ''));
@@ -498,6 +558,7 @@ export async function sendWhatsAppMediaBuffer(input: {
     mediaId,
     caption: input.caption,
     fileName: input.fileName,
+    dispatch:input.dispatch,
   });
 
   const externalId = payload?.messages?.[0]?.id || null;
@@ -514,7 +575,7 @@ export async function sendWhatsAppMediaBuffer(input: {
     message_type: type,
     body,
     external_id: externalId,
-    status: 'sent',
+    status: payload?.messages?.[0]?.message_status==='held_for_quality_assessment'?'pending':'sent',
     sent_by: input.sentBy || null,
     raw_payload: { ...payload, advos_media_id: mediaId, advos_storage_path: input.storagePath || null },
     file_name: input.fileName || null,
@@ -549,6 +610,7 @@ export async function sendWhatsAppMedia(input: {
   clientId?: string | null;
   sentBy?: string | null;
   storagePath?: string | null;
+  dispatch?: DispatchMetadata;
 }) {
   const config = await getWhatsAppConfig(input.lawFirmId);
   if (!config.configured) {
@@ -556,6 +618,7 @@ export async function sendWhatsAppMedia(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const mediaUrl = String(input.mediaUrl || '').trim();
@@ -563,7 +626,9 @@ export async function sendWhatsAppMedia(input: {
 
   const type = mediaTypeFromMime(String(input.mimeType || ''), String(input.fileName || ''));
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
+  input.dispatch?.beforeDispatch?.();
   const response = await fetch(endpoint, {
+    signal:input.dispatch?.signal,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.token}`,
@@ -579,7 +644,8 @@ export async function sendWhatsAppMedia(input: {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(friendlyWhatsAppError(payload));
+    if(response.status>=400&&response.status<500&&response.status!==408&&payload?.error)throw new MetaSendRejectedError(friendlyWhatsAppError(payload));
+    throw new Error('Não foi possível confirmar a resposta da Meta. Confira o histórico antes de reenviar.');
   }
 
   const externalId = payload?.messages?.[0]?.id || null;
@@ -596,7 +662,7 @@ export async function sendWhatsAppMedia(input: {
     message_type: type,
     body,
     external_id: externalId,
-    status: 'sent',
+    status: payload?.messages?.[0]?.message_status==='held_for_quality_assessment'?'pending':'sent',
     sent_by: input.sentBy || null,
     raw_payload: { ...payload, advos_storage_path: input.storagePath || null },
     file_name: input.fileName || null,
@@ -629,6 +695,7 @@ export async function getOrCreateConversation(input: {
   const admin = createAdminSupabase();
   const phone = normalizeBrazilPhone(input.phone);
   if (!phone) throw new Error('Telefone/WhatsApp inválido.');
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,phone);
 
   let existing: any = null;
 
@@ -638,6 +705,7 @@ export async function getOrCreateConversation(input: {
       .select('*')
       .eq('law_firm_id', input.lawFirmId)
       .eq('client_id', input.clientId)
+      .eq('phone',phone)
       .limit(1)
       .maybeSingle();
     existing = byClient.data;
@@ -651,7 +719,7 @@ export async function getOrCreateConversation(input: {
       .eq('phone', phone)
       .limit(1)
       .maybeSingle();
-    existing = byPhone.data;
+    existing = input.clientId&&byPhone.data?.client_id&&String(byPhone.data.client_id)!==String(input.clientId)?null:byPhone.data;
   }
 
   if (existing) {
@@ -730,12 +798,16 @@ export async function sendWhatsAppReaction(input: {
     .from('whatsapp_messages')
     .select('id,law_firm_id,conversation_id,external_id,client_id')
     .eq('law_firm_id', input.lawFirmId)
-    .eq('id', input.messageId)
+    .eq('id', input.messageId).is('deleted_at',null)
     .maybeSingle();
 
   if (messageError) throw new Error(messageError.message);
   if (!messageRow?.id) throw new Error('Mensagem não encontrada.');
   if (!messageRow.external_id) throw new Error('Essa mensagem ainda não tem ID externo da Meta para receber reação.');
+  if(input.reactedBy){
+    const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id').eq('law_firm_id',input.lawFirmId).eq('auth_user_id',input.reactedBy).eq('message_id',input.messageId).maybeSingle();
+    if(hideError||hidden)throw new Error('Mensagem não encontrada.');
+  }
 
   const { data: conversation, error: conversationError } = await admin
     .from('whatsapp_conversations')
@@ -803,6 +875,7 @@ export async function sendWhatsAppStructured(input: {
   if (!config.configured) throw new Error('WhatsApp API não configurado.');
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
@@ -924,7 +997,7 @@ export async function sendWhatsAppStructured(input: {
     message_type: messageType,
     body,
     external_id: externalId,
-    status: 'sent',
+    status: payload?.messages?.[0]?.message_status==='held_for_quality_assessment'?'pending':'sent',
     sent_by: input.sentBy || null,
     raw_payload: { meta_response: payload, advos: { kind, ...data }, meta_request: requestBody },
   }).select('*').single();
@@ -935,3 +1008,4 @@ export async function sendWhatsAppStructured(input: {
 
   return { payload, externalId, conversationId: conversation.id, message: saved.data };
 }
+

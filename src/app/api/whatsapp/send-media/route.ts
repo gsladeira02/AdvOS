@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
-import { sendWhatsAppMedia, sendWhatsAppMediaBuffer } from '@/lib/whatsappApi';
+import { sendWhatsAppMedia, sendWhatsAppMediaBuffer, MetaSendRejectedError } from '@/lib/whatsappApi';
 import { assertContentLength, SecurityError, enforceRateLimit, publicErrorMessage } from '@/lib/security';
+import { createHash,randomUUID } from 'node:crypto';
+import { reserveWhatsappRequest,finishWhatsappRequest,SendRequestConflict,type RequestReservation } from '@/lib/whatsappRequestLedger';
 import { optimizeStoredDocument } from '@/lib/documentOptimization';
 
 export const runtime = 'nodejs';
@@ -122,6 +124,7 @@ async function normalizeFileForWhatsApp(file: File, forceRecordedAudio = false) 
 }
 
 export async function POST(req: Request) {
+  let reservation:RequestReservation|null=null;let dispatched=false;
   try {
     const { session, profile } = await getCurrentProfile();
     assertContentLength(req, 18 * 1024 * 1024);
@@ -146,8 +149,12 @@ export async function POST(req: Request) {
 
     const admin = createAdminSupabase();
     await enforceRateLimit(admin, `user:${session.user.id}:whatsapp-media`, 30, 60);
+    const reserved=await reserveWhatsappRequest(admin,profile.law_firm_id,session.user.id,str(form.get('requestId')),['media',phone,clientId,caption,recordedAudio,file.name,file.type,createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex')]);
+    if(reserved.replay)return NextResponse.json(reserved.replay);
+    reservation=reserved.reservation;
+    const dispatch={beforeDispatch:()=>{dispatched=true;},signal:AbortSignal.timeout(25000)};
     const originalName = safeName(normalized.fileName || 'arquivo');
-    const storagePath = `${profile.law_firm_id}/whatsapp/${Date.now()}-${originalName}`;
+    const storagePath = `${profile.law_firm_id}/whatsapp/${randomUUID()}-${originalName}`;
 
     const upload = await admin.storage.from('documents').upload(storagePath, normalized.buffer, {
       contentType: normalized.mimeType || 'application/octet-stream',
@@ -175,6 +182,7 @@ export async function POST(req: Request) {
             clientId,
             sentBy: session.user.id,
             storagePath,
+            dispatch,
             mediaUrl: signed.data.signedUrl,
           })
         : await sendWhatsAppMedia({
@@ -188,18 +196,23 @@ export async function POST(req: Request) {
             clientId,
             sentBy: session.user.id,
             storagePath,
+            dispatch,
           });
 
+      await finishWhatsappRequest(reservation,'accepted',result);
       return NextResponse.json({ ok: true, converted: normalized.converted, uploaded_by_id: isAudioMessage, ...result }, {
         headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
       });
     } catch (error) {
-      await admin.storage.from('documents').remove([storagePath]).catch(() => null);
+      if(!dispatched||error instanceof MetaSendRejectedError)await admin.storage.from('documents').remove([storagePath]).catch(() => null);
       throw error;
     }
   } catch (error: any) {
     const status = error instanceof SecurityError ? error.status : 400;
     console.error('Erro no envio de mídia WhatsApp:', error);
-    return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Erro ao enviar arquivo pelo WhatsApp.') }, { status });
+    const retryAllowed=error instanceof SendRequestConflict?error.retryAllowed:!dispatched||error instanceof MetaSendRejectedError;
+    await finishWhatsappRequest(reservation,retryAllowed?'rejected':'uncertain');
+    return NextResponse.json({ ok: false,retryAllowed, error: retryAllowed||error instanceof SendRequestConflict?publicErrorMessage(error, 'Erro ao enviar arquivo pelo WhatsApp.'):'Não foi possível confirmar o envio. Confira o histórico antes de reenviar.' }, { status });
   }
 }
+
