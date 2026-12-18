@@ -1,9 +1,9 @@
 -- Disposable PostgreSQL integration fixture. No production connection or data.
 \set ON_ERROR_STOP on
 create schema auth;
-create role anon no login;
-create role authenticated no login;
-create role service_role no login bypassrls;
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
 create table auth.users(id uuid primary key);
 create table public.law_firms(id uuid primary key);
 create table public.whatsapp_conversations(id uuid primary key, law_firm_id uuid not null references public.law_firms(id));

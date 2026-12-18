@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     const ids = messageIds.length ? Array.from(new Set(messageIds)) : (messageId ? [messageId] : []);
     const targetPhone = normalizeBrazilPhone(str(body.targetPhone || body.phone));
     const targetClientId = str(body.targetClientId || body.clientId) || null;
-    if (!ids.length) throw new Error('Nenhuma mensagem informada.');
+    if (!ids.length || ids.length>50) throw new Error('Selecione de 1 a 50 mensagens.');
     if (!targetPhone) throw new Error('Contato de destino sem WhatsApp válido.');
 
     const { data: messages, error: messageError } = await admin
@@ -35,6 +35,9 @@ export async function POST(req: Request) {
     if (messageError) throw new Error(messageError.message);
     if (!messages?.length || messages.length !== ids.length) throw new Error('Uma ou mais mensagens não foram encontradas.');
 
+    const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id')
+      .eq('law_firm_id',profile.law_firm_id).eq('auth_user_id',session.user.id).in('message_id',ids);
+    if(hideError||hidden?.length)throw new Error('Uma ou mais mensagens estão indisponíveis.');
     const targetConversation = await getOrCreateConversation({ lawFirmId: profile.law_firm_id, clientId: targetClientId, phone: targetPhone });
     const orderedMessages = [...messages].sort((a: any, b: any) => new Date(a?.created_at || 0).getTime() - new Date(b?.created_at || 0).getTime());
     let result: any = null;
@@ -79,3 +82,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Não foi possível encaminhar a mensagem.') }, { status });
   }
 }
+

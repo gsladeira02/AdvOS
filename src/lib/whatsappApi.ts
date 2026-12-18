@@ -141,6 +141,17 @@ export async function getWhatsAppConfig(lawFirmId: string): Promise<WhatsAppConf
   };
 }
 
+// A client identifier must belong to the active firm and the actual recipient.
+export async function assertWhatsappRecipientClient(lawFirmId:string, clientId:string|null|undefined, phone:string) {
+  if(!clientId)return;
+  const admin=createAdminSupabase();
+  const {data:client,error}=await admin.from('clients').select('id,phone,whatsapp')
+    .eq('law_firm_id',lawFirmId).eq('id',clientId).maybeSingle();
+  if(error||!client||![client.phone,client.whatsapp].some(value=>normalizeBrazilPhone(value||'')===phone)) {
+    throw new Error('O telefone não corresponde ao cliente informado.');
+  }
+}
+
 export async function sendWhatsAppText(input: {
   lawFirmId: string;
   to: string;
@@ -156,6 +167,7 @@ export async function sendWhatsAppText(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const body = String(input.message || '').trim();
@@ -168,6 +180,10 @@ export async function sendWhatsAppText(input: {
       .select('external_id,conversation_id,status').eq('law_firm_id', input.lawFirmId)
       .eq('id', input.replyToId).is('deleted_at', null).maybeSingle();
     if (error || !original?.external_id || original.status === 'failed') throw new Error('Mensagem original indisponível para resposta.');
+    if(input.sentBy){
+      const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id').eq('law_firm_id',input.lawFirmId).eq('auth_user_id',input.sentBy).eq('message_id',input.replyToId).maybeSingle();
+      if(hideError||hidden)throw new Error('Mensagem original indisponível para resposta.');
+    }
     const { data: originalConversation, error: conversationError } = await admin.from('whatsapp_conversations')
       .select('phone').eq('law_firm_id', input.lawFirmId).eq('id', original.conversation_id).maybeSingle();
     if (conversationError || !originalConversation || normalizeBrazilPhone(originalConversation.phone) !== to) throw new Error('A mensagem original pertence a outra conversa.');
@@ -250,6 +266,7 @@ export async function sendWhatsAppTemplate(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const templateName = normalizeTemplateName(input.templateName);
@@ -495,6 +512,7 @@ export async function sendWhatsAppMediaBuffer(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const type = mediaTypeFromMime(String(input.mimeType || ''), String(input.fileName || ''));
@@ -570,6 +588,7 @@ export async function sendWhatsAppMedia(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const mediaUrl = String(input.mediaUrl || '').trim();
@@ -643,6 +662,7 @@ export async function getOrCreateConversation(input: {
   const admin = createAdminSupabase();
   const phone = normalizeBrazilPhone(input.phone);
   if (!phone) throw new Error('Telefone/WhatsApp inválido.');
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,phone);
 
   let existing: any = null;
 
@@ -652,6 +672,7 @@ export async function getOrCreateConversation(input: {
       .select('*')
       .eq('law_firm_id', input.lawFirmId)
       .eq('client_id', input.clientId)
+      .eq('phone',phone)
       .limit(1)
       .maybeSingle();
     existing = byClient.data;
@@ -665,7 +686,7 @@ export async function getOrCreateConversation(input: {
       .eq('phone', phone)
       .limit(1)
       .maybeSingle();
-    existing = byPhone.data;
+    existing = input.clientId&&byPhone.data?.client_id&&String(byPhone.data.client_id)!==String(input.clientId)?null:byPhone.data;
   }
 
   if (existing) {
@@ -744,12 +765,16 @@ export async function sendWhatsAppReaction(input: {
     .from('whatsapp_messages')
     .select('id,law_firm_id,conversation_id,external_id,client_id')
     .eq('law_firm_id', input.lawFirmId)
-    .eq('id', input.messageId)
+    .eq('id', input.messageId).is('deleted_at',null)
     .maybeSingle();
 
   if (messageError) throw new Error(messageError.message);
   if (!messageRow?.id) throw new Error('Mensagem não encontrada.');
   if (!messageRow.external_id) throw new Error('Essa mensagem ainda não tem ID externo da Meta para receber reação.');
+  if(input.reactedBy){
+    const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id').eq('law_firm_id',input.lawFirmId).eq('auth_user_id',input.reactedBy).eq('message_id',input.messageId).maybeSingle();
+    if(hideError||hidden)throw new Error('Mensagem não encontrada.');
+  }
 
   const { data: conversation, error: conversationError } = await admin
     .from('whatsapp_conversations')
@@ -817,6 +842,7 @@ export async function sendWhatsAppStructured(input: {
   if (!config.configured) throw new Error('WhatsApp API não configurado.');
 
   const to = normalizeBrazilPhone(input.to);
+  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
@@ -949,3 +975,4 @@ export async function sendWhatsAppStructured(input: {
 
   return { payload, externalId, conversationId: conversation.id, message: saved.data };
 }
+

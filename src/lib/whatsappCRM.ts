@@ -141,13 +141,14 @@ export async function attachWhatsappMediaToClientFolder(admin: any, input: {
   lawFirmId: string;
   clientId: string;
   message: any;
+  manual?:boolean;
 }) {
   const { data: preferences } = await admin
     .from('whatsapp_preferences')
     .select('auto_save_client_media')
     .eq('law_firm_id', input.lawFirmId)
     .maybeSingle();
-  if (preferences && preferences.auto_save_client_media === false) return null;
+  if (!input.manual && preferences && preferences.auto_save_client_media === false) return null;
 
   const message = input.message || {};
   const storagePath = String(message.storage_path || '').trim();
@@ -174,7 +175,7 @@ export async function attachWhatsappMediaToClientFolder(admin: any, input: {
       storage_path: storagePath,
       source: 'whatsapp',
       source_external_id: externalId,
-      notes: `Recebido automaticamente pelo WhatsApp${message.created_at ? ` em ${new Date(message.created_at).toLocaleString('pt-BR')}` : ''}.`,
+      notes: `${input.manual?'Salvo manualmente a partir do WhatsApp':'Recebido automaticamente pelo WhatsApp'}${message.created_at ? ` em ${new Date(message.created_at).toLocaleString('pt-BR')}` : ''}.`,
     }, {
       onConflict: 'law_firm_id,source,source_external_id',
       ignoreDuplicates: false,
@@ -209,7 +210,7 @@ export async function attachWhatsappMediaToClientFolder(admin: any, input: {
         storage_path: storagePath,
         source: 'whatsapp',
         source_external_id: externalId,
-        notes: 'Recebido automaticamente pelo WhatsApp.',
+        notes: input.manual?'Salvo manualmente a partir do WhatsApp.':'Recebido automaticamente pelo WhatsApp.',
       })
       .select('id,client_id,title,storage_path')
       .single();
@@ -247,3 +248,4 @@ export async function attachConversationMediaToClientFolder(admin: any, input: {
   }
   return attached;
 }
+

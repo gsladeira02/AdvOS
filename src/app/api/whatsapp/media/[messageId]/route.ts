@@ -69,11 +69,15 @@ export async function GET(req: Request, context: { params: Promise<{ messageId: 
       .from('whatsapp_messages')
       .select('*')
       .eq('law_firm_id', profile.law_firm_id)
-      .eq('id', messageId)
+      .eq('id', messageId).is('deleted_at',null)
       .maybeSingle();
 
     if (error) throw new Error(error.message);
     if (!message?.id) return new NextResponse('Mídia não encontrada.', { status: 404 });
+
+    const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id')
+      .eq('law_firm_id',profile.law_firm_id).eq('auth_user_id',session.user.id).eq('message_id',messageId).maybeSingle();
+    if(hideError||hidden)return new NextResponse('Mídia não encontrada.',{status:404});
 
     const filename = safeFilename(message.file_name || mediaNode(message)?.filename || message.body, `whatsapp-${message.id}`);
 
@@ -153,3 +157,4 @@ export async function GET(req: Request, context: { params: Promise<{ messageId: 
     return new NextResponse('Não foi possível carregar a mídia.', { status: 400 });
   }
 }
+

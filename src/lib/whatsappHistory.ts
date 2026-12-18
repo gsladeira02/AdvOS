@@ -16,7 +16,7 @@ export function historySearchPattern(query: string) {
   return '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
 }
 
-export async function loadWhatsappHistory(admin: any, lawFirmId: string, userId: string, conversationId: string, cursor = '', search = '') {
+export async function loadWhatsappHistory(admin: any, lawFirmId: string, userId: string, conversationId: string, cursor = '', search = '', gallery = '') {
   const before = parseHistoryCursor(cursor);
   let query = admin.from('whatsapp_messages').select('*')
     .eq('law_firm_id', lawFirmId).eq('conversation_id', conversationId).is('deleted_at', null)
@@ -24,6 +24,9 @@ export async function loadWhatsappHistory(admin: any, lawFirmId: string, userId:
     .limit(WHATSAPP_HISTORY_PAGE_SIZE + 1);
   if (before) query = query.or(`created_at.lt.${before.date},and(created_at.eq.${before.date},id.lt.${before.id})`);
   if (search) query = query.ilike('body', historySearchPattern(search));
+  if(gallery==='documents')query=query.eq('message_type','document');
+  else if(gallery==='media')query=query.in('message_type',['image','video','audio','sticker']);
+  else if(gallery==='links')query=query.ilike('body','%http%');
   const { data, error } = await query;
   if (error) throw error;
   const rows = (data || []).slice(0, WHATSAPP_HISTORY_PAGE_SIZE);

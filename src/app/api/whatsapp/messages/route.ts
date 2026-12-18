@@ -82,7 +82,8 @@ export async function GET(req: Request) {
 
     const cursor = String(url.searchParams.get('before') || '');
     const search = String(url.searchParams.get('q') || '').trim().slice(0, 300);
-    const page = await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, conversation.id, cursor, search);
+    const gallery = String(url.searchParams.get('gallery')||'');
+    const page = await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, conversation.id, cursor, search, gallery);
     // Revalidate loaded IDs explicitly, including older pages, after a delete.
     const knownIds = String(url.searchParams.get('known') || '').split(',').filter(id => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 150);
     const excludedMessageIds = new Set(page.excludedMessageIds);
@@ -98,7 +99,7 @@ export async function GET(req: Request) {
       knownMessages = await enrichMessagesWithSenderProfiles(admin, profile.law_firm_id, (known||[]).filter((row:any)=>!excludedMessageIds.has(String(row.id))));
     }
 
-    if (!cursor && !search && Number(conversation.unread_count || 0) > 0) {
+    if (!cursor && !search && !gallery && Number(conversation.unread_count || 0) > 0) {
       await admin
         .from('whatsapp_conversations')
         .update({ unread_count: 0, updated_at: new Date().toISOString() })

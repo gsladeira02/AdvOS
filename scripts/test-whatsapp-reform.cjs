@@ -60,3 +60,16 @@ test('global search returns tenant-scoped messages, excludes hidden records and 
   assert.match(source,/!hidden.has\(row.id\)/);
   assert.doesNotMatch(source,/unread_count|\.update\(/);
 });
+test('direct media reads and forwarding exclude hidden messages',()=>{
+  const media=fs.readFileSync('src/app/api/whatsapp/media/[messageId]/route.ts','utf8');
+  const forward=fs.readFileSync('src/app/api/whatsapp/messages/forward/route.ts','utf8');
+  assert.match(media,/\.is\('deleted_at',null\)/);
+  assert.match(media,/whatsapp_message_user_hides/);
+  assert.match(forward,/whatsapp_message_user_hides/);
+});
+test('official send validates recipient-client relationship before network call',()=>{
+  const source=fs.readFileSync('src/lib/whatsappApi.ts','utf8');
+  const send=source.slice(source.indexOf('export async function sendWhatsAppText'),source.indexOf('export async function sendWhatsAppTemplate'));
+  assert.ok(send.indexOf('await assertWhatsappRecipientClient')<send.indexOf('await fetch(endpoint'));
+  assert.match(source,/\.eq\('law_firm_id',lawFirmId\)\.eq\('id',clientId\)/);
+});

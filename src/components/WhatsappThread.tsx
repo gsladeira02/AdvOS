@@ -618,6 +618,7 @@ export function WhatsappThread({
   const [replyId, setReplyId] = useState<string | null>(null);
   const [messageQuery, setMessageQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [gallery,setGallery]=useState<''|'media'|'documents'|'links'>('');
   const [searchResults, setSearchResults] = useState<MessageListItem[] | null>(null);
   const [searchCursor, setSearchCursor] = useState<string | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
@@ -659,10 +660,10 @@ export function WhatsappThread({
   const knownIndex = useRef(0);
   const itemsRef = useRef(items); itemsRef.current = items;
   const pendingSendRef = useRef(false);
-  const searchTermRef = useRef('');searchTermRef.current = searchOpen ? messageQuery.trim() : '';
+  const searchTermRef = useRef('');searchTermRef.current = gallery || (searchOpen ? messageQuery.trim() : '');
   const appliedDraftRef = useRef('');
 
-  const baseVisibleItems = searchOpen && messageQuery.trim() && searchResults !== null ? searchResults : items || [];
+  const baseVisibleItems = gallery ? (searchResults||[]) : searchOpen && messageQuery.trim() && searchResults !== null ? searchResults : items || [];
   const visibleItems = savedFilter==='all'?baseVisibleItems:mergeMessageLists(baseVisibleItems,savedMessages).filter(item=>messageFlags[String(item.id)+':'+savedFilter]);
   const menuMessage = visibleItems.find(item => String(item.id) === menuId);
   const infoMessage = visibleItems.find(item => String(item.id) === infoId);
@@ -769,12 +770,12 @@ export function WhatsappThread({
     const term = messageQuery.trim();
     const id = String(conversation?.id || '');
     setSearchResults(null);setSearchCursor(null);setSearchLoading(false);
-    if (!searchOpen || !term || !id || conversation?.virtual) return;
+    if ((!gallery&&(!searchOpen||!term)) || !id || conversation?.virtual) return;
     const controller = new AbortController();
     setSearchLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch('/api/whatsapp/messages?' + new URLSearchParams({conversationId:id,q:term}),{signal:controller.signal,cache:'no-store'});
+        const response = await fetch('/api/whatsapp/messages?' + new URLSearchParams({conversationId:id,q:gallery?'':term,gallery}),{signal:controller.signal,cache:'no-store'});
         const result = await response.json();
         if (!response.ok || !result.ok) throw new Error(result.error || 'Não foi possível pesquisar.');
         if (!controller.signal.aborted && activeConversationId.current===id) {setSearchResults(result.messages||[]);setSearchCursor(result.nextCursor||null);}
@@ -782,17 +783,17 @@ export function WhatsappThread({
       finally {if (!controller.signal.aborted) setSearchLoading(false);}
     }, 260);
     return ()=>{window.clearTimeout(timer);controller.abort();};
-  }, [searchOpen,messageQuery,conversation?.id]);
+  }, [searchOpen,messageQuery,gallery,conversation?.id]);
 
   async function loadOlder(search = false) {
     const cursor = search ? searchCursor : historyCursor;
     const id = String(conversation?.id || '');
     if (!cursor || !id || historyLoading || searchLoading) return;
     if (search) setSearchLoading(true); else setHistoryLoading(true);
-    const term = messageQuery.trim();
+    const term = gallery || messageQuery.trim();
     try {
       const params = new URLSearchParams({conversationId:id,before:cursor});
-      if(search) params.set('q',term);
+      if(search) {if(gallery)params.set('gallery',gallery);else params.set('q',term);}
       const response = await fetch('/api/whatsapp/messages?'+params,{cache:'no-store'});
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || 'Não foi possível carregar mensagens.');
@@ -926,7 +927,7 @@ export function WhatsappThread({
     const nearBottom = distanceFromBottom < 80;
     setIsAtBottom(nearBottom);
     if (nearBottom) setNewMessagesBelow(false);
-    if (node.scrollTop < 30 && !searchOpen && savedFilter==='all' && historyCursor && !historyLoading) void loadOlder();
+    if (node.scrollTop < 30 && !searchOpen && !gallery && savedFilter==='all' && historyCursor && !historyLoading) void loadOlder();
   }
 
   useEffect(() => {
@@ -935,7 +936,7 @@ export function WhatsappThread({
 
   useEffect(() => {
     if (suppressNewMessages.current) { suppressNewMessages.current=false;return; }
-    if (searchOpen && messageQuery.trim()) return;
+    if (gallery || (searchOpen && messageQuery.trim())) return;
     if (isAtBottom) {
       window.setTimeout(() => scrollToBottom('smooth'), 0);
     } else {
@@ -1210,6 +1211,15 @@ export function WhatsappThread({
     } finally {
       setForwardSending(false);
     }
+  }
+
+  async function saveMediaToClient(message:any){
+    try{
+      const response=await fetch('/api/whatsapp/conversations/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_message_file',conversationId:conversation.id,messageId:message.id})});
+      const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível salvar.');
+      setFeedback('Arquivo salvo na pasta do cliente.');
+    }catch(error:any){setFeedback(error.message||'Não foi possível salvar.');}
+    setMenuId(null);
   }
 
   async function deleteMessage(messageId: string, scope: 'for_me' | 'for_everyone') {
@@ -1714,7 +1724,8 @@ export function WhatsappThread({
           <button type="button" disabled={isClosed} className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40" title={isClosed ? 'Reabra o atendimento para iniciar videochamada' : 'Videochamada pelo WhatsApp'} onClick={() => setCallMode('video')}>
             <Video size={15} />
           </button>
-          <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Pesquisar mensagens" onClick={() => {setSavedFilter('all');setSearchOpen(value => !value);setMessageQuery('');}}>⌕</button>
+          <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white" aria-label="Pesquisar mensagens" onClick={() => {setGallery('');setSavedFilter('all');setSearchOpen(value => !value);setMessageQuery('');}}>⌕</button>
+          <button type="button" aria-label="Arquivos compartilhados" title="Arquivos compartilhados" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white" onClick={()=>{setGallery(value=>value?'':'media');setSearchOpen(false);setMessageQuery('');setSavedFilter('all');}}><Paperclip size={15}/></button>
           <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20" onClick={clearConversation} title="Limpar conversa no AdvOS" disabled={conversation?.virtual}>
             <Trash2 size={14} />
           </button>
@@ -1750,13 +1761,14 @@ export function WhatsappThread({
         </div>
       )}
 
-      {personalReady&&<div className="flex shrink-0 items-center justify-end gap-2 border-b bg-white px-2 py-1 text-[10px]"><button aria-pressed={savedFilter==='favorite'} type="button" onClick={()=>{setSavedFilter(value=>value==='favorite'?'all':'favorite');setSearchOpen(false);setMessageQuery('');}} className={savedFilter==='favorite'?'font-bold text-[#075e54]':'text-slate-500'}>Favoritas</button><button aria-pressed={savedFilter==='pinned'} type="button" onClick={()=>{setSavedFilter(value=>value==='pinned'?'all':'pinned');setSearchOpen(false);setMessageQuery('');}} className={savedFilter==='pinned'?'font-bold text-[#075e54]':'text-slate-500'}>Fixadas</button></div>}
+      {gallery&&<div className="flex shrink-0 items-center gap-3 border-b bg-white px-3 py-2 text-xs">{([['media','Mídias'],['documents','Documentos'],['links','Links']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={gallery===value} onClick={()=>setGallery(value)} className={gallery===value?'font-bold text-[#075e54]':'text-slate-500'}>{label}</button>)}<button type="button" aria-label="Fechar arquivos compartilhados" className="ml-auto" onClick={()=>setGallery('')}><X size={14}/></button></div>}
+      {personalReady&&<div className="flex shrink-0 items-center justify-end gap-2 border-b bg-white px-2 py-1 text-[10px]"><button aria-pressed={savedFilter==='favorite'} type="button" onClick={()=>{setGallery('');setSavedFilter(value=>value==='favorite'?'all':'favorite');setSearchOpen(false);setMessageQuery('');}} className={savedFilter==='favorite'?'font-bold text-[#075e54]':'text-slate-500'}>Favoritas</button><button aria-pressed={savedFilter==='pinned'} type="button" onClick={()=>{setGallery('');setSavedFilter(value=>value==='pinned'?'all':'pinned');setSearchOpen(false);setMessageQuery('');}} className={savedFilter==='pinned'?'font-bold text-[#075e54]':'text-slate-500'}>Fixadas</button></div>}
       {searchOpen && <div className="shrink-0 border-b bg-white p-2"><input autoFocus className="input w-full" value={messageQuery} onChange={event => setMessageQuery(event.target.value)} placeholder="Pesquisar nesta conversa" aria-label="Pesquisar nesta conversa"/>{messageQuery.trim() && <span className="text-[10px] text-slate-500">{searchLoading?'Pesquisando…':searchResults===null?'':visibleItems.length+' resultados carregados'}</span>}</div>}
       <div className="whatsapp-message-area relative min-h-0 flex-1">
         <div ref={scrollRef} onScroll={handleMessageScroll} className="whatsapp-message-scroll h-full overflow-y-scroll overscroll-contain bg-[radial-gradient(circle_at_top_left,rgba(7,94,84,.08),transparent_30%),#e5ddd5] px-3 py-3 pr-2">
-          {savedFilter==='all' && (!searchOpen||!messageQuery.trim()) && historyCursor && <div className="mb-2 text-center"><button type="button" disabled={historyLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54] shadow-sm" onClick={()=>void loadOlder()}>{historyLoading?'Carregando…':'Mensagens anteriores'}</button></div>}
-          {searchOpen && messageQuery.trim() && searchCursor && <div className="mb-2 text-center"><button type="button" disabled={searchLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54]" onClick={()=>void loadOlder(true)}>Mais resultados</button></div>}
-          {!visibleItems.length && <p className="mx-auto mt-5 max-w-md rounded-xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-slate-600 shadow-sm">{searchOpen&&messageQuery.trim() ? (searchLoading ? "Pesquisando…" : "Nenhum resultado.") : "Nenhuma mensagem."}</p>}
+          {!gallery && savedFilter==='all' && (!searchOpen||!messageQuery.trim()) && historyCursor && <div className="mb-2 text-center"><button type="button" disabled={historyLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54] shadow-sm" onClick={()=>void loadOlder()}>{historyLoading?'Carregando…':'Mensagens anteriores'}</button></div>}
+          {(gallery || (searchOpen && messageQuery.trim())) && searchCursor && <div className="mb-2 text-center"><button type="button" disabled={searchLoading} className="rounded-full bg-white px-3 py-1 text-xs text-[#075e54]" onClick={()=>void loadOlder(true)}>Mais resultados</button></div>}
+          {!visibleItems.length && <p className="mx-auto mt-5 max-w-md rounded-xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-slate-600 shadow-sm">{(gallery || (searchOpen&&messageQuery.trim())) ? (searchLoading ? "Pesquisando…" : "Nenhum resultado.") : "Nenhuma mensagem."}</p>}
           <div className="space-y-1.5 pb-2">
             {visibleItems.map((message: any, index: number) => {
               if (searchOpen && messageQuery.trim() && searchResults===null && !normalizeSearch(String(message.body || '')).includes(normalizeSearch(messageQuery))) return null;
@@ -1795,6 +1807,7 @@ export function WhatsappThread({
                     {message?.remote_deleted_at && <div className="mb-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[9px] font-black text-amber-800">Mensagem apagada pelo contato no WhatsApp · cópia preservada no AdvOS</div>}
                     {quotedMessage(message) && <div className="mb-1 max-w-full truncate rounded border-l-2 border-[#075e54] bg-black/5 px-2 py-1 text-[10px] text-slate-600">{quotedMessage(message)}</div>}
                     {renderMessageBody(message)}
+                    {gallery==='links'&&Array.from(new Set(String(message.body||'').match(/https?:\/\/[^\s<>]+/gi)||[])).map(link=><a key={link} href={link} target="_blank" rel="noreferrer" className="mt-1 block max-w-full truncate text-xs underline text-blue-700">{link}</a>)}
                     <div className="mt-1 flex items-center justify-end gap-1 text-[9px] font-bold text-slate-500">
                       {messageFlags[String(message.id)+':favorite']&&<span title="Favorita no ADV-OS">★</span>}{messageFlags[String(message.id)+':pinned']&&<span title="Fixada no ADV-OS">📌</span>}
                       {message.optimistic && <span>sincronizando</span>}
@@ -2003,6 +2016,7 @@ export function WhatsappThread({
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{startForwardSelection(menuMessage);setMenuId(null);}}>Selecionar / encaminhar</button>
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{void shareMessage(menuMessage);setMenuId(null);}}>Compartilhar</button>
           {menuMessage.external_id && <div className="flex flex-wrap gap-1 border-y border-slate-100 p-2">{reactionOptions.map(emoji=><button key={emoji} aria-label={'Reagir '+emoji} className="rounded p-1 hover:bg-slate-100" onClick={()=>{void reactToMessage(menuMessage,emoji);setMenuId(null);}}>{emoji}</button>)}{menuMessage.reaction_emoji && <button className="rounded px-2 py-1 text-[10px]" onClick={()=>{void reactToMessage(menuMessage,'');setMenuId(null);}}>Remover reação</button>}</div>}
+          {conversation?.client_id&&menuMessage.storage_path&&<button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>void saveMediaToClient(menuMessage)}>Salvar na pasta do cliente</button>}
           {personalReady&&!menuMessage.optimistic&&<><button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>void setMessageFlag(menuMessage,'favorite')}>{messageFlags[String(menuMessage.id)+':favorite']?'Remover favorito':'Favoritar'}</button><button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>void setMessageFlag(menuMessage,'pinned')}>{messageFlags[String(menuMessage.id)+':pinned']?'Desafixar':'Fixar no ADV-OS'}</button></>}
           {menuMessage.status==='failed'&&menuMessage.direction==='outbound'&&menuMessage.message_type==='text'&&!isClosed&&!recordedAudio&&!recording&&!file&&!sending&&<button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{if(text.trim()&&!window.confirm('Substituir o rascunho atual?'))return;const original=menuMessage.raw_payload?.context?.id;const quoted=original?items.find(item=>item.external_id===original):null;if(original&&!quoted){setFeedback('Carregue a mensagem original antes de reenviar a resposta.');setMenuId(null);return;}setText(String(menuMessage.body||''));setReplyId(quoted?String(quoted.id):null);setModelDraft(false);setMenuId(null);textareaRef.current?.focus();}}>Reenviar (revisar)</button>}
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{setInfoId(String(menuMessage.id));setMenuId(null);}}>Dados da mensagem</button>

@@ -649,6 +649,17 @@ export function WhatsappCentralClient({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [closeConversation]);
 
+  async function markConversationRead(item:any){
+    const unread=Number(item.unread_count||0)>0;
+    if(selectedIdRef.current===String(item.id))closeConversation();
+    try{
+      const response=await fetch('/api/whatsapp/conversations/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:item.id,action:unread?'mark_read':'mark_unread'})});
+      const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível atualizar.');
+      setConversations(current=>current.map(row=>row.id===item.id?{...row,unread_count:result.unreadCount}:row));
+      void load(selectedIdRef.current,true);
+    }catch(error:any){setError(error.message||'Não foi possível atualizar.');}
+    setConversationMenu(null);
+  }
   function selectConversation(item: any, kind?: WhatsappTab, threadSearch = '') {
     const id = String(item?.id || '');
     if (!id) return;
@@ -970,7 +981,7 @@ export function WhatsappCentralClient({
           </div>
         </div>
 
-        {conversationMenu&&<div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setConversationMenu(null)}><div role="dialog" aria-label="Ações da conversa" className="max-w-full w-64 rounded-xl border bg-white p-2 shadow-xl" onClick={event=>event.stopPropagation()}><div className="flex items-center justify-between px-2 py-1"><b className="truncate text-xs">{titleFor(conversationMenu)}</b><button type="button" aria-label="Fechar ações" onClick={()=>setConversationMenu(null)}><X size={14}/></button></div>{[['favorite','Favoritar','Remover favorito'],...(conversationMenu.virtual?[]:[['pinned','Fixar conversa','Desafixar conversa'],['archived','Arquivar para mim','Desarquivar'],['muted','Silenciar para mim','Ativar notificações']])].map(([flag,off,on])=><button type="button" key={flag} className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void updatePersonalFlag(conversationMenu,flag)}>{personalFlags[personalKey(conversationMenu,flag)]?on:off}</button>)}</div></div>}
+        {conversationMenu&&<div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setConversationMenu(null)}><div role="dialog" aria-label="Ações da conversa" className="max-w-full w-64 rounded-xl border bg-white p-2 shadow-xl" onClick={event=>event.stopPropagation()}><div className="flex items-center justify-between px-2 py-1"><b className="truncate text-xs">{titleFor(conversationMenu)}</b><button type="button" aria-label="Fechar ações" onClick={()=>setConversationMenu(null)}><X size={14}/></button></div>{[['favorite','Favoritar','Remover favorito'],...(conversationMenu.virtual?[]:[['pinned','Fixar conversa','Desafixar conversa'],['archived','Arquivar para mim','Desarquivar'],['muted','Silenciar para mim','Ativar notificações']])].map(([flag,off,on])=><button type="button" key={flag} className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void updatePersonalFlag(conversationMenu,flag)}>{personalFlags[personalKey(conversationMenu,flag)]?on:off}</button>)}{!conversationMenu.virtual&&<button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void markConversationRead(conversationMenu)}>{Number(conversationMenu.unread_count||0)>0?'Marcar como lida':'Marcar como não lida'}</button>}</div></div>}
         <div className="whatsapp-list-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           {renderList()}
         </div>
