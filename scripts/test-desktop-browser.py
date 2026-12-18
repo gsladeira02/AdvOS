@@ -32,7 +32,7 @@ with sync_playwright() as p:
  page.route('**/api/finance/installment*',finance)
  sends=[]
  def send(route):
-  sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'externalId':'wamid-teste'})
+  sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'externalId':'wamid.teste'})
  page.route('**/api/whatsapp/send',send)
  response=page.goto(origin+'/desktop-test',wait_until='load')
  assert response and response.status==200,(page.url,response.status if response else None)
