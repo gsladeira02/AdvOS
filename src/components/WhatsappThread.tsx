@@ -1,4 +1,5 @@
 'use client';
+import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -577,6 +578,7 @@ export function WhatsappThread({
   forwardTargets?: any[];
 }) {
   const [text, setText] = useState('');
+  const [modelDraft,setModelDraft]=useState(false);
   const [items, setItems] = useState<MessageListItem[]>(messages || []);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -696,7 +698,7 @@ export function WhatsappThread({
     const key = `${conversationId}:${draft}`;
     if (!draft || !conversationId || appliedDraftRef.current === key) return;
     appliedDraftRef.current = key;
-    setText(draft);
+    setText(draft);setModelDraft(false);
     setShortcutOpen(false);
     setEmojiOpen(false);
     setStickerOpen(false);
@@ -842,6 +844,12 @@ export function WhatsappThread({
       parcela: installment,
       valor: amount,
       vencimento: dueDate,
+      data_pagamento:conversation?.paid_at||'',
+      data_agendamento:conversation?.appointment_date||'',
+      horario_agendamento:conversation?.appointment_time||'',
+      modalidade:conversation?.appointment_mode||'',
+      documento:conversation?.document_name||'',
+      prazo_assinatura:conversation?.signature_due_date||'',
       link_asaas: conversation?.asaas_url || '',
       link_assinatura: conversation?.signature_url || '',
       telefone_escritorio: conversation?.law_firm_phone || '',
@@ -885,11 +893,11 @@ export function WhatsappThread({
   }, [text, shortcuts]);
 
   function insertTemplate(template: NormalizedTemplate) {
-    setText(renderTemplate(template));
+    const draft=renderTemplate(template);setText(draft);setModelDraft(true);
     setShortcutOpen(false);
     setEmojiOpen(false);
     setStickerOpen(false);
-    setFeedback(`Modelo inserido: ${template.name}.`);
+    setFeedback(draft.includes("—")||/{{[^}]+}}/.test(draft)?"Complete os campos do modelo antes de enviar.":null);
     window.setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
@@ -1062,12 +1070,11 @@ export function WhatsappThread({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível encaminhar as mensagens.');
-      const sent = Number(result?.sentCount || selectedMessages.length);
-      setFeedback(`${sent} ${sent === 1 ? 'mensagem encaminhada' : 'mensagens encaminhadas'} com sucesso.`);
+      setFeedback(null);notifyWhatsAppSent(result,target?.clients?.name||target?.lead_name||phone);
       cancelForwardSelection();
       onSent?.(result.conversationId);
     } catch (error: any) {
-      setFeedback(error?.message || 'Não foi possível encaminhar as mensagens.');
+      const detail=error?.message||'Não foi possível encaminhar as mensagens.';setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
       setForwardSending(false);
     }
@@ -1213,13 +1220,13 @@ export function WhatsappThread({
       const normalizedAudioFile = new File([audioFile], serverMessage.file_name || audioFile.name, { type: serverMessage.mime_type || audioFile.type });
       setItems((current) => appendMessagePreservingHistory(current, optimisticFileMessage(result, normalizedAudioFile, '[Áudio enviado]')));
       clearRecordedAudio();
-      setFeedback('Áudio enviado.');
+      setFeedback(null);notifyWhatsAppSent(result,conversation?.clients?.name||conversation?.lead?.name||conversation?.lead_name||conversation?.phone);
       onSent?.(result?.conversationId || conversation?.id);
       window.dispatchEvent(new Event('advos:whatsapp-refresh'));
       window.setTimeout(() => refreshThreadMessages(true), 250);
       window.setTimeout(() => refreshThreadMessages(true), 1200);
     } catch (error: any) {
-      setFeedback(error?.message || 'Erro ao enviar áudio. Grave novamente pelo microfone do AdvOS atualizado ou envie um MP3/M4A/OGG pelo clipe.');
+      const detail=error?.message||'Erro ao enviar áudio.';setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
       setSending(false);
     }
@@ -1316,6 +1323,7 @@ export function WhatsappThread({
 
   async function send() {
     const message = templateMessageFromText(text);
+    if((modelDraft||previewTemplate)&&(message.includes('—')||/{{[^}]+}}/.test(message))){setText(message);setModelDraft(true);setFeedback('Complete os campos do modelo antes de enviar.');return;}
     if ((!message && !file && !recordedAudio) || sending) return;
     if (recordedAudio) {
       if (recordedAudio.preparing || !recordedAudio.ready) {
@@ -1353,17 +1361,17 @@ export function WhatsappThread({
         };
       }
       setItems((current) => appendMessagePreservingHistory(current, optimistic));
-      setText('');
+      setText('');setModelDraft(false);
       setShortcutOpen(false);
       setEmojiOpen(false);
       setStickerOpen(false);
-      setFeedback(file ? 'Arquivo enviado.' : 'Mensagem enviada.');
+      setFeedback(null);notifyWhatsAppSent(result,conversation?.clients?.name||conversation?.lead?.name||conversation?.lead_name||conversation?.phone);
       onSent?.(result?.conversationId || conversation?.id);
       window.dispatchEvent(new Event('advos:whatsapp-refresh'));
       window.setTimeout(() => refreshThreadMessages(true), 250);
       window.setTimeout(() => refreshThreadMessages(true), 1200);
     } catch (error: any) {
-      setFeedback(error?.message || 'Erro ao enviar pela API oficial.');
+      const detail=error?.message||'Erro ao enviar pela API oficial.';setFeedback(detail);notifyWhatsAppError(detail);
     } finally {
       setSending(false);
     }
@@ -1777,7 +1785,7 @@ export function WhatsappThread({
           </button>
 
           <div className="relative flex-1">
-            <textarea ref={textareaRef} className="input min-h-[44px] resize-y rounded-[20px] border-transparent bg-white px-4 py-3 text-xs shadow-sm focus:border-[#25D366]" value={text} onChange={(event) => { const value = event.target.value; setText(value); setShortcutOpen(value.trimStart().startsWith('/')); setEmojiOpen(false); setStickerOpen(false); }} onFocus={() => { setShortcutOpen(text.trimStart().startsWith('/')); refreshThreadMessages(true); }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); send(); } if (event.key === 'Escape') { setShortcutOpen(false); setEmojiOpen(false); setStickerOpen(false); setAttachOpen(false); } }} placeholder={recordedAudio ? 'Escute o áudio e clique em enviar.' : file ? 'Legenda opcional. Ctrl + Enter envia.' : 'Mensagem ou / para modelo. Ctrl + Enter envia.'} />
+            <textarea ref={textareaRef} className="input min-h-[44px] resize-y rounded-[20px] border-transparent bg-white px-4 py-3 text-xs shadow-sm focus:border-[#25D366]" value={text} onChange={(event) => { const value = event.target.value; setText(value); if(!value.trim())setModelDraft(false); setShortcutOpen(value.trimStart().startsWith('/')); setEmojiOpen(false); setStickerOpen(false); }} onFocus={() => { setShortcutOpen(text.trimStart().startsWith('/')); refreshThreadMessages(true); }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); send(); } if (event.key === 'Escape') { setShortcutOpen(false); setEmojiOpen(false); setStickerOpen(false); setAttachOpen(false); } }} placeholder={recordedAudio ? 'Escute o áudio e clique em enviar.' : file ? 'Legenda opcional. Ctrl + Enter envia.' : 'Mensagem ou / para modelo. Ctrl + Enter envia.'} />
 
             {shortcutOpen && slashTerm !== null && (
               <div className="absolute bottom-[calc(100%+8px)] left-0 z-20 max-h-80 w-full overflow-auto rounded-2xl border border-[#d7ded4] bg-white p-2 shadow-xl">

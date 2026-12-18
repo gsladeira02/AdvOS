@@ -11,6 +11,7 @@ export function LogoutButton({ mobile = false }: { mobile?: boolean }) {
     event.preventDefault();
     if (leaving) return;
     setLeaving(true);
+    try{sessionStorage.setItem('advos-explicit-signout','1')}catch{}
 
     try {
       // Primeiro pedimos ao servidor para invalidar e limpar os cookies SSR.
@@ -45,6 +46,7 @@ export function LogoutButton({ mobile = false }: { mobile?: boolean }) {
       localStorage.removeItem('advos_last_activity_at');
     } catch {}
 
+    try{sessionStorage.removeItem('advos-explicit-signout')}catch{}
     window.location.replace('/login?logout=1');
   }
 

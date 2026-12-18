@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "test": "node --test scripts/test-*.cjs",
+    "typecheck": "tsc --noEmit",
     "start": "next start",
     "postinstall": "node scripts/copy-transformers-wasm.mjs"
   },

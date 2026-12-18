@@ -1,0 +1,2 @@
+import { AppShellClient } from '@/components/AppShellClient';
+export default function Page(){return <AppShellClient userName="Teste" firmName="Escritório teste" isAdmin>{null}</AppShellClient>}

@@ -1,42 +1,76 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Pencil, Save, Trash2, X } from 'lucide-react';
 import { PAYMENT_METHOD_OPTIONS } from '@/lib/finance';
+
 type ClientOption = { id: string; name: string };
-export function FinanceInstallmentActions({ installmentId, paymentMethod, billingType, description='', amount=0, dueDate='', status='pendente', paidAt='', clientId='', clientName='', provider='', externalId='', clients=[], onUpdated, onSaved, onDeleted, compact=false }: {
+type Details = { description:string; amount:string; dueDate:string; status:string; paidAt:string; paymentMethod:string; clientName:string; provider:string; externalId:string; installmentLabel:string; updatedAt:string };
+function paymentMethod(method?:string|null,billingType?:string|null){
+ return method||({PIX:'pix',BOLETO:'boleto',CREDIT_CARD:'cartao_credito',UNDEFINED:'cliente_escolhe'}[String(billingType||'').toUpperCase()]||'');
+}
+export function FinanceInstallmentActions({ installmentId,paymentMethod:initialMethod,billingType,provider='',externalId='',onUpdated,onSaved,onDeleted,compact=false }: {
  installmentId:string; paymentMethod?:string|null; billingType?:string|null; description?:string; amount?:number; dueDate?:string|null; status?:string; paidAt?:string|null; clientId?:string; clientName?:string; provider?:string; externalId?:string; clients?:ClientOption[]; onUpdated?:(v:string)=>void; onSaved?:(v:any)=>void; onDeleted?:()=>void; compact?:boolean;
 }) {
- const isAsaas=String(provider||'').toLowerCase()==='asaas' && Boolean(externalId);
- const inferred=paymentMethod||(String(billingType||'').toUpperCase()==='PIX'?'pix':String(billingType||'').toUpperCase()==='BOLETO'?'boleto':String(billingType||'').toUpperCase()==='CREDIT_CARD'?'cartao_credito':String(billingType||'').toUpperCase()==='UNDEFINED'?'cliente_escolhe':'');
- const [method,setMethod]=useState(inferred),[busy,setBusy]=useState(false),[error,setError]=useState(''),[editing,setEditing]=useState(false);
- const [form,setForm]=useState({description,amount:String(amount||0),dueDate:dueDate||'',status,paidAt:paidAt||'',clientId,paymentMethod:inferred});
- useEffect(()=>{setMethod(inferred);setForm({description,amount:String(amount||0),dueDate:dueDate||'',status,paidAt:paidAt||'',clientId,paymentMethod:inferred});},[inferred,description,amount,dueDate,status,paidAt,clientId]);
- function openEditor(){setError('');setForm({description:description||'',amount:String(amount??0),dueDate:dueDate||'',status:status||'pendente',paidAt:paidAt||'',clientId:clientId||'',paymentMethod:inferred});setEditing(true);}
+ const inferred=paymentMethod(initialMethod,billingType);
+ const [method,setMethod]=useState(inferred),[busy,setBusy]=useState(false),[error,setError]=useState(''),[editing,setEditing]=useState(false),[loading,setLoading]=useState(false);
+ const [form,setForm]=useState<Details|null>(null);
+ const readRequest=useRef<AbortController|null>(null);
+ const locked=useRef(false);
+ const isAsaas=String(form?.provider||provider).toLowerCase()==='asaas'&&Boolean(form?.externalId||externalId);
+ useEffect(()=>{setMethod(inferred)},[inferred]);
+ useEffect(()=>()=>readRequest.current?.abort(),[]);
+ function closeEditor(){if(locked.current)return;readRequest.current?.abort();setEditing(false);setForm(null);setError('');setLoading(false);}
+ async function openEditor(){
+  if(locked.current)return;
+  readRequest.current?.abort();
+  const controller=new AbortController();readRequest.current=controller;
+  setError('');setForm(null);setEditing(true);setLoading(true);
+  try{
+    const response=await fetch('/api/finance/installment?id='+encodeURIComponent(installmentId),{cache:'no-store',signal:controller.signal});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok||!result.installment)throw new Error(result.error||'Não foi possível carregar a cobrança.');
+    if(controller.signal.aborted)return;
+    const i=result.installment;
+    setForm({description:i.financial_contracts?.description||'',amount:String(i.amount??0),dueDate:i.due_date||'',status:i.status||'pendente',paidAt:i.paid_at||'',paymentMethod:paymentMethod(i.payment_method,i.billing_type),clientName:i.financial_contracts?.clients?.name||'Sem cliente vinculado',provider:i.provider||'',externalId:i.external_id||'',installmentLabel:i.installmentLabel||'',updatedAt:i.updated_at||''});
+  }catch(e:any){if(!controller.signal.aborted)setError(e?.message||'Não foi possível carregar a cobrança.');}
+  finally{if(!controller.signal.aborted)setLoading(false);}
+ }
  async function request(payload:any){const response=await fetch('/api/finance/installment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({installmentId,...payload})});const result=await response.json().catch(()=>({}));if(!response.ok||!result?.ok)throw new Error(result?.error||'Não foi possível salvar a cobrança.');return result;}
- async function saveMethod(next:string){const prev=method;setMethod(next);setBusy(true);setError('');try{await request({action:'update',paymentMethod:next});onUpdated?.(next);}catch(e:any){setMethod(prev);setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);}}
- async function saveDetails(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');try{const result=await request({action:'edit',...form});onSaved?.(result.installment);setEditing(false);}catch(e:any){setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);}}
- async function remove(){if(busy||!window.confirm('Excluir esta cobrança? Ela será removida do Financeiro e da ficha do cliente. Esta ação não cancela automaticamente uma cobrança já criada no Asaas.'))return;setBusy(true);setError('');try{await request({action:'delete'});onDeleted?.();if(!onDeleted)window.location.reload();}catch(e:any){setError(e?.message||'Falha ao excluir.');}finally{setBusy(false);}}
+ async function saveMethod(next:string){if(locked.current)return;locked.current=true;const prev=method;setMethod(next);setBusy(true);setError('');try{await request({action:'update',paymentMethod:next});onUpdated?.(next);}catch(e:any){setMethod(prev);setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);locked.current=false;}}
+ async function saveDetails(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!form||locked.current)return;
+  locked.current=true;setBusy(true);setError('');
+  try{const {description,amount,dueDate,status,paidAt,paymentMethod,updatedAt}=form;const result=await request({action:'edit',description,amount,dueDate,status,paidAt,paymentMethod,expectedUpdatedAt:updatedAt});setMethod(result.installment.payment_method||paymentMethod);onSaved?.(result.installment);setEditing(false);setForm(null);if(!onSaved)window.location.reload();}
+  catch(e:any){setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);locked.current=false;}
+ }
+ async function remove(){if(locked.current||!window.confirm('Excluir esta cobrança do ADV-OS? Esta ação não cancela a cobrança no Asaas.'))return;locked.current=true;setBusy(true);setError('');try{await request({action:'delete'});onDeleted?.();if(!onDeleted)window.location.reload();}catch(e:any){setError(e?.message||'Falha ao excluir.');}finally{setBusy(false);locked.current=false;}}
+ function change<K extends keyof Details>(key:K,value:Details[K]){setForm(v=>v?{...v,[key]:value}:v);}
+ const statusOptions=[['pendente','Aguardando pagamento'],['atrasado','Em atraso'],['pago','Pagamento recebido'],['cancelado','Cancelado']];
  return <>
  <div className={compact?'flex items-center gap-1.5':'space-y-1.5'}>
- <button type="button" className={compact?'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100':'btn btn-secondary'} onClick={openEditor} disabled={busy} title="Editar cobrança" aria-label="Editar cobrança"><Pencil size={14}/>{!compact&&<span>Editar cobrança</span>}</button>
- <select className={compact?'input compact-input !h-8 !min-h-0 min-w-[130px] !py-1 text-[11px]':'input compact-input'} value={method} disabled={busy||isAsaas} onChange={e=>void saveMethod(e.target.value)} title={isAsaas?"Edite a forma de pagamento no formulário de edição":"Forma de pagamento"}>{PAYMENT_METHOD_OPTIONS.map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select>
- <button type="button" className={compact?'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50':'btn btn-ghost !border-red-200 !text-red-700'} onClick={()=>void remove()} disabled={busy} title="Excluir cobrança"><Trash2 size={14}/>{!compact&&<span>Excluir cobrança</span>}</button>
- {error&&!editing&&<span className="text-[10px] font-bold text-red-700">{error}</span>}
+ <button type="button" className={compact?'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100':'btn btn-secondary'} onClick={()=>void openEditor()} disabled={busy} title="Editar cobrança" aria-label="Editar cobrança"><Pencil size={14}/>{!compact&&<span>Editar cobrança</span>}</button>
+ <select aria-label="Forma de pagamento" className={compact?'input compact-input !h-8 !min-h-0 min-w-[130px] !py-1 text-[11px]':'input compact-input'} value={method} disabled={busy||isAsaas} onChange={e=>void saveMethod(e.target.value)}>{PAYMENT_METHOD_OPTIONS.map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select>
+ <button type="button" className={compact?'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50':'btn btn-ghost !border-red-200 !text-red-700'} onClick={()=>void remove()} disabled={busy} title="Excluir cobrança" aria-label="Excluir cobrança"><Trash2 size={14}/>{!compact&&<span>Excluir cobrança</span>}</button>
+ {error&&!editing&&<span role="alert" className="text-xs text-red-700">{error}</span>}
  </div>
- {editing&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(false);}}>
- <form onSubmit={saveDetails} className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-2xl">
- <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><div><h3 className="text-base font-black text-slate-950">Editar cobrança</h3><p className="mt-0.5 text-xs text-slate-500">Altere os dados financeiros e salve.</p></div><button type="button" onClick={()=>setEditing(false)} disabled={busy} className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar"><X size={17}/></button></div>
- <div className="border-b border-slate-100 bg-slate-50/80 px-5 py-3"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cobrança selecionada</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-slate-900">{clientName || clients.find(c=>c.id===clientId)?.name || 'Cliente não vinculado'}</strong><span className="text-xs font-bold text-slate-600">{new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(amount||0))}</span></div><p className="mt-1 text-xs text-slate-600">{description || 'Cobrança'} · Vencimento: {dueDate ? dueDate.split('-').reverse().join('/') : 'Não informado'} · Status: {status==='pago'?'Recebido':status==='atrasado'?'Em atraso':'Aguardando pagamento'}</p></div><div className="grid gap-3 p-5 sm:grid-cols-2">
- <div className="sm:col-span-2"><span className="label mb-1 block">Cliente</span><div className="input compact-input flex w-full items-center bg-slate-50 text-slate-600" aria-readonly="true">{clientName || clients.find(c=>c.id===clientId)?.name || "Sem cliente vinculado"}</div><p className="mt-1 text-[10px] text-slate-500">O cliente desta cobrança não pode ser alterado.</p></div>
- <label className="sm:col-span-2"><span className="label mb-1 block">Descrição / parcela</span><input className="input compact-input w-full" maxLength={500} required value={form.description} onChange={e=>setForm(v=>({...v,description:e.target.value}))}/></label>
- <label><span className="label mb-1 block">Valor (R$)</span><input className="input compact-input w-full" type="number" min="0" step="0.01" required value={form.amount} onChange={e=>setForm(v=>({...v,amount:e.target.value}))}/></label>
- <label><span className="label mb-1 block">Vencimento</span><input className="input compact-input w-full" type="date" value={form.dueDate} onChange={e=>setForm(v=>({...v,dueDate:e.target.value}))}/></label>
- <label><span className="label mb-1 block">Status {isAsaas?"(controlado pelo Asaas)":""}</span><select className="input compact-input w-full" disabled={isAsaas} value={form.status} onChange={e=>setForm(v=>({...v,status:e.target.value}))}><option value="pendente">Aguardando pagamento</option><option value="atrasado">Em atraso</option><option value="pago">Pagamento recebido</option></select></label>
- <label><span className="label mb-1 block">Forma de pagamento</span><select className="input compact-input w-full" value={form.paymentMethod} onChange={e=>setForm(v=>({...v,paymentMethod:e.target.value}))}>{PAYMENT_METHOD_OPTIONS.filter(([v])=>!isAsaas||['','pix','boleto','cartao_credito','cliente_escolhe'].includes(v)).map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select></label>
- {form.status==='pago'&&!isAsaas&&<label><span className="label mb-1 block">Data do pagamento</span><input className="input compact-input w-full" type="date" value={form.paidAt} onChange={e=>setForm(v=>({...v,paidAt:e.target.value}))}/></label>}
- <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-900">Revise os dados atuais da cobrança e salve as alterações. O cliente permanece vinculado e não pode ser alterado.</div>
- {error&&<p className="sm:col-span-2 text-xs font-bold text-red-700">{error}</p>}
- </div><div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3"><button type="button" className="btn btn-secondary" onClick={()=>setEditing(false)} disabled={busy}>Cancelar</button><button type="submit" className="btn btn-primary" disabled={busy}><Save size={14}/>{busy?'Salvando...':'Salvar alterações'}</button></div>
- </form></div>}
+ {editing&&createPortal(<div className="fixed inset-0 z-[12000] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)closeEditor()}}>
+ <form role="dialog" aria-modal="true" aria-label="Editar cobrança" onSubmit={saveDetails} className="finance-edit-dialog w-full max-w-xl rounded-2xl border border-white/70 bg-white shadow-2xl">
+ <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><h3 className="text-base font-black text-slate-950">Editar cobrança</h3><button type="button" onClick={closeEditor} disabled={busy} className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar"><X size={17}/></button></div>
+ {loading&&<p className="p-5 text-sm" role="status">Carregando cobrança…</p>}
+ {form&&<div className="grid gap-3 p-5 sm:grid-cols-2">
+ <label className="sm:col-span-2"><span className="label mb-1 block">Cliente</span><input className="input compact-input w-full bg-slate-50" value={form.clientName} readOnly/></label>
+ <label className="sm:col-span-2"><span className="label mb-1 block">Descrição / parcela</span><input autoFocus className="input compact-input w-full" maxLength={500} required value={form.description} onChange={e=>change('description',e.target.value)}/></label>
+ {form.installmentLabel&&<label><span className="label mb-1 block">Parcela vinculada</span><input className="input compact-input w-full bg-slate-50" value={form.installmentLabel} readOnly/></label>}
+ <label><span className="label mb-1 block">Valor (R$)</span><input className="input compact-input w-full" type="number" min={isAsaas?'0.01':'0'} step="0.01" required value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>
+ <label><span className="label mb-1 block">Vencimento</span><input className="input compact-input w-full" type="date" required={isAsaas} value={form.dueDate} onChange={e=>change('dueDate',e.target.value)}/></label>
+ <label><span className="label mb-1 block">Status {isAsaas?'(Asaas)':''}</span><select className="input compact-input w-full" disabled={isAsaas} value={form.status} onChange={e=>change('status',e.target.value)}>{!statusOptions.some(([v])=>v===form.status)&&<option value={form.status}>{form.status}</option>}{statusOptions.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <label><span className="label mb-1 block">Forma de pagamento</span><select className="input compact-input w-full" value={form.paymentMethod} onChange={e=>change('paymentMethod',e.target.value)}>{PAYMENT_METHOD_OPTIONS.filter(([v])=>!isAsaas||['','pix','boleto','cartao_credito','cliente_escolhe'].includes(v)).map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select></label>
+ {(form.status==='pago'||form.paidAt)&&<label><span className="label mb-1 block">Data do pagamento</span><input className="input compact-input w-full" type="date" readOnly={isAsaas} value={form.paidAt} onChange={e=>change('paidAt',e.target.value)}/></label>}
+ {isAsaas&&<p className="sm:col-span-2 text-xs text-slate-500">O status e a parcela vinculada são controlados pelo Asaas.</p>}
+ </div>}
+ {error&&<p role="alert" className="px-5 pb-3 text-xs font-bold text-red-700">{error}</p>}
+ <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3"><button type="button" className="btn btn-secondary" onClick={closeEditor} disabled={busy}>Cancelar</button>{!loading&&!form?<button type="button" className="btn btn-primary" onClick={()=>void openEditor()}>Tentar novamente</button>:<button type="submit" className="btn btn-primary" disabled={busy||loading||!form}><Save size={14}/>{busy?'Salvando...':'Salvar'}</button>}</div>
+ </form></div>,document.body)}
  </>;
 }

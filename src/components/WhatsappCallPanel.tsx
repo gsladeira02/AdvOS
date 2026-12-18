@@ -1,4 +1,5 @@
 'use client';
+import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, ShieldCheck, Video, VideoOff, X } from 'lucide-react';
@@ -90,9 +91,10 @@ export function WhatsappCallPanel({ conversation, mode, onClose }: { conversatio
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Não foi possível solicitar autorização.');
+      notifyWhatsAppSent(result,name);
       setMessage('Solicitação enviada ao cliente. Quando ele autorizar, abra novamente a chamada.');
     } catch (error: any) {
-      setMessage(error?.message || 'Erro ao solicitar autorização.');
+      const detail=error?.message||'Erro ao solicitar autorização.';setMessage(detail);notifyWhatsAppError(detail);
     }
   }
 
