@@ -17,12 +17,38 @@ with sync_playwright() as p:
   route.fulfill(status=302,headers={'Location':origin+path+'?advos-window=1'})
  page.route(re.compile(r'^http://127\.0\.0\.1:3112/app/'),mock_app)
  page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
- conversations=[{'id':f'fixture-{i}','phone':f'550000000{i:02d}','department':'atendimento','last_message_at':'2026-12-18T11:00:00Z','last_message_body':'Mensagem de teste','last_message_direction':'inbound','unread_count':0} for i in range(25)]
+ conversations=[{'id':f'0a000000-0000-4000-8000-{i:012d}','phone':f'550000000{i:02d}','department':'atendimento','last_message_at':'2026-12-18T11:00:00Z','last_message_body':'Mensagem de teste','last_message_direction':'inbound','unread_count':0} for i in range(25)]
+ def synthetic_messages(target):
+  if target!=conversations[0]['id']:return []
+  return [{'id':f'1a000000-0000-4000-8000-{i:012d}','conversation_id':target,'external_id':f'wamid.fixture.{i}','body':'Mensagem repetida','direction':'inbound','message_type':'text','status':'received','created_at':'2026-12-18T13:00:00Z'} for i in range(2)]
  def whatsapp_conversations(route):
   target=parse_qs(urlparse(route.request.url).query).get('conversationId',[''])[0]
-  route.fulfill(json={'ok':True,'conversations':conversations,'contacts':[],'messages':[],'selectedId':target})
+  route.fulfill(json={'ok':True,'conversations':conversations,'contacts':[],'messages':synthetic_messages(target),'selectedId':target})
  page.route('**/api/whatsapp/conversations?*',whatsapp_conversations)
- page.route('**/api/whatsapp/messages?*',lambda route:route.fulfill(json={'ok':True,'messages':[]}))
+ def whatsapp_messages(route):
+  params=parse_qs(urlparse(route.request.url).query)
+  target=params.get('conversationId',[''])[0]
+  messages=synthetic_messages(target)
+  term=params.get('q',[''])[0]
+  if term:messages=[row for row in messages if term.lower() in row['body'].lower()]
+  route.fulfill(json={'ok':True,'messages':messages,'nextCursor':None})
+ page.route('**/api/whatsapp/messages?*',whatsapp_messages)
+ preferences={}
+ def preference_route(route):
+  if route.request.method=='POST':
+   body=route.request.post_data_json
+   preferences[(body['kind'],body['id'],body['preference'])]=body['value']
+   route.fulfill(json={'ok':True});return
+  thread=parse_qs(urlparse(route.request.url).query).get('thread',[''])[0]
+  flags=[{'target_kind':kind,'target_id':target,'preference':pref,'value':'true' if value is True else str(value)} for (kind,target,pref),value in preferences.items() if pref!='draft' and (kind=='message')==bool(thread)]
+  saved=[row for row in synthetic_messages(thread) if any(flag['target_id']==row['id'] and flag['value']=='true' for flag in flags)]
+  route.fulfill(json={'ok':True,'flags':flags,'draft':preferences.get(('conversation',thread,'draft'),''),'savedMessages':saved})
+ page.route('**/api/whatsapp/preferences*',preference_route)
+ def search_route(route):
+  term=parse_qs(urlparse(route.request.url).query).get('q',[''])[0]
+  matches=[{**row,'conversation':conversations[0]} for row in synthetic_messages(conversations[0]['id']) if term.lower() in row['body'].lower()]
+  route.fulfill(json={'ok':True,'matches':matches,'nextCursor':None})
+ page.route('**/api/whatsapp/search?*',search_route)
  calls=[]
  def finance(route):
   if route.request.method=='GET':
@@ -158,5 +184,44 @@ with sync_playwright() as p:
   expect(thread.locator('textarea')).to_be_visible()
   w.get_by_role('button',name='Fechar',exact=True).click()
   print('PASS WhatsApp fills window',width,height,flush=True)
+ # New WhatsApp functional regression: synthetic API only; never uses real contacts.
+ page.set_viewport_size({'width':1440,'height':900})
+ page.locator('.os-dock-launcher').click()
+ page.locator('.os-launchpad-grid').get_by_role('button',name='WhatsApp',exact=True).click()
+ f=page.frame_locator('iframe[title="WhatsApp"]')
+ f.locator('.whatsapp-list-scroll').locator('button').first.click()
+ thread=f.locator('.whatsapp-thread')
+ bodies=thread.locator('.whatsapp-message-body').filter(has_text='Mensagem repetida')
+ expect(bodies).to_have_count(2)
+ expect(thread.get_by_role('button',name='Favoritas',exact=True)).to_be_visible()
+ bodies.first.click(button='right')
+ dialog=thread.get_by_role('dialog',name='Ações da mensagem')
+ expect(dialog).to_be_visible()
+ dialog.get_by_role('button',name='Dados da mensagem').click()
+ expect(thread.get_by_role('dialog',name='Dados da mensagem')).to_contain_text('Não informado')
+ thread.get_by_label('Fechar dados').click()
+ bodies.first.click(button='right')
+ dialog.get_by_role('button',name='Responder',exact=True).click()
+ expect(thread.get_by_text('Respondendo',exact=True)).to_be_visible()
+ thread.get_by_label('Cancelar resposta').click()
+ bodies.first.click(button='right')
+ dialog.get_by_role('button',name='Favoritar',exact=True).click()
+ expect(dialog).to_be_hidden()
+ thread.get_by_role('button',name='Favoritas',exact=True).click()
+ expect(bodies).to_have_count(1)
+ thread.get_by_role('button',name='Favoritas',exact=True).click()
+ expect(bodies).to_have_count(2)
+ thread.locator('textarea').fill('Rascunho privado de teste')
+ page.wait_for_timeout(900)
+ assert preferences.get(('conversation',conversations[0]['id'],'draft'))=='Rascunho privado de teste'
+ f.locator('.whatsapp-list-scroll').locator('button').nth(1).click()
+ expect(thread.locator('textarea')).to_have_value('')
+ f.locator('.whatsapp-list-scroll').locator('button').first.click()
+ expect(thread.locator('textarea')).to_have_value('Rascunho privado de teste')
+ f.get_by_role('button',name='Pesquisar todas as mensagens').click()
+ f.get_by_role('textbox',name='Pesquisar no WhatsApp').fill('Mensagem repetida')
+ expect(f.locator('.whatsapp-list-scroll').get_by_role('button')).to_have_count(2)
+ print('PASS WhatsApp contextual menu, distinct IDs, preferences, drafts, global search',flush=True)
  assert not errors,errors
  browser.close()
+
