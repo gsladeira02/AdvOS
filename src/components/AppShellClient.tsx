@@ -6,7 +6,7 @@ import {
   Activity, AppWindow, ArrowDownRight, BarChart3, Bell, CalendarDays, CheckSquare,
   ChevronDown, CircleHelp, Clock3, Command, FileBarChart, FolderKanban, Grip,
   Home, LayoutDashboard, Maximize2, MessageCircle, Minus, Plug, Scale, Search,
-  Settings, ShieldCheck, UploadCloud, UserRound, Users, Wallet, X, Star,
+  Settings, ShieldCheck, UploadCloud, UserRound, Users, Wallet, X,
 } from 'lucide-react';
 import { fitBounds, resizeBounds, restoreDock, moveFavorite, brasiliaClock } from '@/lib/desktopState';
 import { addNotice, isDesktopNotice, NOTICE_EVENT, type DesktopNotice } from '@/lib/desktopNotifications';
@@ -95,6 +95,9 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const [active,setActive]=useState('');
   const zCounter=useRef(10);
   const dockDrag=useRef('');
+  // Clique direito no desktop e toque prolongado em telas sensíveis ao toque.
+  const favoritePress=useRef<{id:string;x:number;y:number;timer:number}|null>(null);
+  const recentFavoritePress=useRef<{id:string;at:number}|null>(null);
   const [notices,setNotices]=useState<DesktopNotice[]>([]);
   const seenNotices=useRef(new Set<string>());
   const [toast,setToast]=useState<DesktopNotice|null>(null);
@@ -194,6 +197,17 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const toggleMaximize=(id:string)=>setWindows(current=>current.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
   const toggleFavorite=(id:string)=>setDock(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
   const moveDock=(id:string,target:string)=>setDock(current=>moveFavorite(current,id,target));
+  const cancelFavoritePress=()=>{if(favoritePress.current){window.clearTimeout(favoritePress.current.timer);favoritePress.current=null;}};
+  const wasLongPress=(id:string)=>recentFavoritePress.current?.id===id&&Date.now()-recentFavoritePress.current.at<900;
+  const favoriteEvents=(id:string)=>({
+    onContextMenu:(e:React.MouseEvent)=>{e.preventDefault();const touched=favoritePress.current?.id===id;cancelFavoritePress();if(!wasLongPress(id)){if(touched)recentFavoritePress.current={id,at:Date.now()};toggleFavorite(id);}},
+    onPointerDown:(e:React.PointerEvent)=>{if(e.pointerType!=='touch')return;cancelFavoritePress();const x=e.clientX,y=e.clientY;const timer=window.setTimeout(()=>{favoritePress.current=null;recentFavoritePress.current={id,at:Date.now()};toggleFavorite(id);},550);favoritePress.current={id,x,y,timer};},
+    onPointerMove:(e:React.PointerEvent)=>{const press=favoritePress.current;if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelFavoritePress();},
+    onPointerUp:cancelFavoritePress,onPointerCancel:cancelFavoritePress,onPointerLeave:cancelFavoritePress,
+    onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();toggleFavorite(id);}},
+  });
+  useEffect(()=>()=>{if(favoritePress.current)window.clearTimeout(favoritePress.current.timer)},[]);
+
   const resizeAt=(clientX:number,clientY:number)=>{
     const r=resize.current;if(!r)return;
     const bounds=resizeBounds({x:r.x,y:r.y,width:r.w,height:r.h},r.edge,clientX-r.startX,clientY-r.startY,viewport());
@@ -265,9 +279,10 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   if(windowMode)return <>{children}</>;
   const dockIds=Array.from(new Set([...dock,...windows.map(w=>w.id)])).filter(id=>isAdmin||!ADMIN_APPS.includes(id));
   const running=(id:string)=>windows.some(w=>w.id===id);
+  const dockHidden=windows.some(w=>w.id===active&&w.maximized&&!w.minimized);
   const appIcon=(app:AppDef,size='md')=><span className={'os-app-icon '+(size==='sm'?'os-app-icon-sm':'')} style={{'--app-color':app.color} as React.CSSProperties}><app.icon size={size==='sm'?19:27} strokeWidth={1.8}/></span>;
 
-  return <div className={'advos-os wallpaper-'+wallpaper} style={wallpaperImage?{backgroundImage:`linear-gradient(rgba(15,23,42,.12),rgba(15,23,42,.12)),url("${wallpaperImage}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
+  return <div className={'advos-os wallpaper-'+wallpaper+(dockHidden?' dock-hidden':'')} style={wallpaperImage?{backgroundImage:`linear-gradient(rgba(15,23,42,.12),rgba(15,23,42,.12)),url("${wallpaperImage}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
     <header className="os-menubar">
       <div className="os-menu-left">
         <button className="os-brand-mark" aria-label="Abrir área de trabalho" onClick={()=>{setActive('');setLaunchpadOpen(false)}}>A</button>
@@ -287,7 +302,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
 
     {mobile&&<main className="os-mobile-home">
       <div className="os-mobile-greeting"><span>ADV-OS</span><small>{firmName}</small><h1>Bom trabalho.</h1><p>{clock}</p></div>
-      <div className="os-mobile-grid">{APPS.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><button key={app.id} className="os-mobile-app" onClick={()=>openApp(app.id)}>{appIcon(app)}<span>{app.name}</span></button>)}</div>
+      <div className="os-mobile-grid">{APPS.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><button key={app.id} className="os-mobile-app" {...favoriteEvents(app.id)} onClick={()=>{if(!wasLongPress(app.id))openApp(app.id)}}>{appIcon(app)}<span>{app.name}</span></button>)}</div>
     </main>}
 
     {windows.map(w=>{const app=APPS.find(a=>a.id===w.id);if(!app)return null;const focused=active===w.id;return <section key={w.id} className={'os-window '+(focused?'is-focused':'')+(w.maximized?' is-maximized':'')} style={{left:w.maximized?0:w.x,top:w.maximized?34:w.y,width:w.maximized?'100vw':w.width,height:w.maximized?'calc(100dvh - 116px)':w.height,zIndex:10+windows.filter(other=>other.z<w.z).length,display:w.minimized?'none':'flex'}} onPointerDown={()=>focusApp(w.id)}>
@@ -301,15 +316,15 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
-    {<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock">
-      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} draggable={dock.includes(id)} onDragStart={()=>{dockDrag.current=id}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} onClick={()=>running(id)&&active===id?minimizeApp(id):openApp(id)} onContextMenu={e=>{e.preventDefault();toggleFavorite(id)}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
-      <span className="os-dock-separator"/>
+    {<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock"><div className="os-dock-scroll">
+      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} draggable={dock.includes(id)} onDragStart={e=>{dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
+      </div>{dockIds.length>0&&<span className="os-dock-separator"/>}
       <button className="os-dock-item os-dock-launcher" title="Todos os aplicativos" onClick={()=>setLaunchpadOpen(v=>!v)}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span className="os-dock-tooltip">Aplicativos</span></button>
     </div></nav>}
 
 
 
-    {launchpadOpen&&<div className="os-launchpad-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setLaunchpadOpen(false)}}><section className="os-launchpad"><div className="os-launchpad-head"><h2>Aplicativos</h2><button onClick={()=>setLaunchpadOpen(false)} aria-label="Fechar"><X size={18}/></button></div><label className="os-app-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aplicativos..."/></label><div className="os-launchpad-grid">{filteredApps.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><div key={app.id} className="os-app-tile"><button onClick={()=>openApp(app.id)}>{appIcon(app)}<span>{app.name}</span></button><button type="button" title={dock.includes(app.id)?'Remover do Dock':'Adicionar ao Dock'} aria-label={dock.includes(app.id)?'Remover '+app.name+' do Dock':'Adicionar '+app.name+' ao Dock'} aria-pressed={dock.includes(app.id)} onClick={()=>toggleFavorite(app.id)}><Star size={14} fill={dock.includes(app.id)?'currentColor':'none'}/></button>{dock.includes(app.id)&&<div className="os-dock-order"><button disabled={dock.indexOf(app.id)===0} onClick={()=>moveDock(app.id,dock[dock.indexOf(app.id)-1])} aria-label={'Mover '+app.name+' à esquerda'}>←</button><button disabled={dock.indexOf(app.id)===dock.length-1} onClick={()=>moveDock(app.id,dock[dock.indexOf(app.id)+1])} aria-label={'Mover '+app.name+' à direita'}>→</button></div>}</div>)}</div></section></div>}
+    {launchpadOpen&&<div className="os-launchpad-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setLaunchpadOpen(false)}}><section className="os-launchpad"><div className="os-launchpad-head"><h2>Aplicativos</h2><button onClick={()=>setLaunchpadOpen(false)} aria-label="Fechar"><X size={18}/></button></div><label className="os-app-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aplicativos..."/></label><div className="os-launchpad-grid">{filteredApps.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><button key={app.id} className="os-app-tile" aria-label={app.name} aria-description={dock.includes(app.id)?'No Dock. Clique direito ou toque prolongado para remover.':'Clique direito ou toque prolongado para adicionar ao Dock.'} {...favoriteEvents(app.id)} onClick={()=>{if(!wasLongPress(app.id))openApp(app.id)}}>{appIcon(app)}<span>{app.name}</span></button>)}</div></section></div>}
 
 
     {toast&&<div className={'os-toast '+toast.kind} role={toast.kind==='error'?'alert':'status'}><Bell size={16}/><span>{toast.text}</span><button aria-label="Dispensar" onClick={()=>setToast(null)}><X size={15}/></button></div>}

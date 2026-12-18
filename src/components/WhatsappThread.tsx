@@ -1533,7 +1533,7 @@ export function WhatsappThread({
   }
 
   return (
-    <div className="whatsapp-thread relative flex h-[calc(100vh-116px)] min-h-[540px] flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-[#efe7dc] shadow-sm">
+    <div className="whatsapp-thread relative flex h-full min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-[#efe7dc] shadow-sm">
       <div className="whatsapp-thread-header flex items-center justify-between gap-3 border-b border-[#d7ded4] bg-[#075e54] px-3 py-2.5 text-white">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
@@ -1607,7 +1607,7 @@ export function WhatsappThread({
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1">
+      <div className="whatsapp-message-area relative min-h-0 flex-1">
         <div ref={scrollRef} onScroll={handleMessageScroll} className="whatsapp-message-scroll h-full overflow-y-scroll overscroll-contain bg-[radial-gradient(circle_at_top_left,rgba(7,94,84,.08),transparent_30%),#e5ddd5] px-3 py-3 pr-2">
           {!visibleItems.length && <p className="mx-auto mt-5 max-w-md rounded-xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-slate-600 shadow-sm">Nenhuma mensagem nessa conversa ainda. Você já pode iniciar por aqui.</p>}
           <div className="space-y-1.5 pb-2">

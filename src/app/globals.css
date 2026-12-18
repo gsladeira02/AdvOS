@@ -872,18 +872,24 @@ body{
 .os-window-frame {display:block;flex:1 1 0;min-height:0;min-width:0;width:100%;height:0}
 .os-control {position:relative}
 .os-control:after {content:"";position:absolute;inset:-5px}
-.os-dock-wrap {max-width:calc(100vw - 16px);width:max-content;bottom:8px}
-.os-dock {max-width:100%;overflow-x:auto;overflow-y:hidden;padding:12px 10px 8px;align-items:flex-end;scrollbar-width:thin}
+.os-dock-wrap {max-width:calc(100vw - 16px);width:max-content;bottom:8px;background:transparent}
+.os-dock {max-width:100%;min-width:0;overflow:hidden;padding:3px 8px;align-items:center;height:74px;background:rgba(235,241,249,.42);border-radius:21px}
+.os-dock-scroll {display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;height:100%;padding:7px 7px 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.5) transparent;overscroll-behavior-x:contain;touch-action:pan-x}
+.os-dock-scroll::-webkit-scrollbar {height:4px}
+.os-dock-scroll::-webkit-scrollbar-thumb {border-radius:9px;background:rgba(100,116,139,.5)}
+.os-dock-scroll:empty {display:none}
+html:has(.advos-os),body:has(.advos-os) {touch-action:manipulation}
+.os-dock-wrap,.os-dock-item {background:transparent}
+.os-launchpad-grid>button:hover {background:rgba(100,116,139,.08)}
+.advos-os.dock-hidden .os-dock-wrap {display:none}
+.advos-os.dock-hidden .os-window.is-maximized {inset:34px 0 0!important;height:calc(100dvh - 34px)!important}
 .os-dock-item,.os-dock-separator {flex:none}
 .os-dock-item:hover {transform:none}
 .os-dock-tooltip {display:none}
 .os-dock-item {min-height:54px}
 .os-app-tile {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
-.os-app-tile>button:first-child {display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:11px;font-weight:650}
-.os-app-tile>button[aria-pressed] {color:#64748b;padding:4px}
-.os-app-tile>button[aria-pressed=true] {color:#a87526}
-.os-dock-order {display:flex;gap:10px;font-size:14px}
-.os-dock-order button:disabled {opacity:.3}
+.os-app-tile {text-align:center;font-size:11px;font-weight:650;user-select:none;-webkit-touch-callout:none}
+.os-dock-item,.os-mobile-app {user-select:none;-webkit-touch-callout:none}
 .os-menubar-icon {position:relative}
 .os-notice-dot {position:absolute;right:0;top:2px;width:7px;height:7px;border-radius:50%;background:#dc2626}
 .os-toast {position:absolute;right:12px;top:42px;z-index:10002;display:flex;align-items:center;gap:10px;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;background:#f8fafc;border:1px solid #dce1e8;border-radius:14px;box-shadow:0 8px 28px #20304730;font-size:12px}
@@ -902,6 +908,7 @@ body{
  .os-window:not(.is-maximized) {inset:40px 6px 88px!important;width:calc(100% - 12px)!important;height:calc(100dvh - 128px)!important;border-radius:10px!important}
  .os-window-titlebar {grid-template-columns:67px minmax(0,1fr) 67px}
  .os-window-frame {height:0}
+ .os-dock {height:68px;padding:2px 6px}
  .os-dock-item .os-app-icon-sm {width:40px;height:40px;border-radius:12px}
  .os-dock-item {min-height:48px}
  .os-launchpad-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -913,5 +920,32 @@ details[open] .disclosure-chevron {transform:rotate(180deg)}
 .table-responsive,.table-wrapper,.spreadsheet-wrapper {overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
 .page-header-subtitle {white-space:normal!important;overflow-wrap:anywhere}
 .advos-os.wallpaper-midnight:before,.advos-os.wallpaper-sand:before {display:block!important}
-.os-dock-launcher {position:sticky;right:0;z-index:4;background:rgba(248,250,253,.95);border-radius:14px;padding-left:5px}
+.os-dock-launcher {flex:none;position:relative;background:transparent!important;border:0;box-shadow:none;padding:0}
 .os-window .os-control:focus-visible {outline:2px solid #334155;outline-offset:3px}
+
+/* WhatsApp runs inside its own window: use the frame's entire available height.
+   The desktop titlebar and Dock are already outside this viewport. */
+html:has(.whatsapp-page),body:has(.whatsapp-page) {height:100%;overflow:hidden;touch-action:manipulation}
+.whatsapp-page {height:100dvh;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.whatsapp-page>.page-header,.whatsapp-page>section {flex:none}
+.whatsapp-page>.whatsapp-workspace {flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
+.whatsapp-page .whatsapp-workspace-nav {flex:none;min-width:0}
+.whatsapp-page .whatsapp-central {flex:1 1 0;height:auto!important;min-height:0!important;grid-template-rows:minmax(0,1fr)!important;overflow:hidden}
+.whatsapp-page .whatsapp-panel,.whatsapp-page .whatsapp-thread,.whatsapp-page .whatsapp-thread-pane {height:100%!important;min-height:0!important;min-width:0}
+.whatsapp-page .whatsapp-list-scroll {flex:1 1 0!important;min-height:0!important;max-height:none!important;overflow-y:auto!important}
+.whatsapp-page .whatsapp-settings-scroll {flex:1 1 0;min-height:0;overflow:auto}
+.whatsapp-page .whatsapp-conversation-list {display:flex!important}
+.whatsapp-page .whatsapp-thread-pane {display:block}
+@media(max-width:767px) {
+ .whatsapp-page .whatsapp-central {display:flex!important;flex-direction:column}
+ .whatsapp-page .whatsapp-conversation-list,.whatsapp-page .whatsapp-thread-pane,.whatsapp-page .whatsapp-empty-thread {display:none!important}
+ .whatsapp-page .whatsapp-conversation-list.is-list-open {display:flex!important;flex:1 1 0}
+ .whatsapp-page .whatsapp-thread-pane.is-thread-open {display:block!important;flex:1 1 0}
+ .whatsapp-page .whatsapp-workspace-nav,.whatsapp-page .whatsapp-quick-filters {touch-action:pan-x}
+}
+@media(max-height:360px) {
+ .whatsapp-page .whatsapp-conversation-list,.whatsapp-page .whatsapp-thread {overflow-y:auto}
+ .whatsapp-page .whatsapp-list-scroll {min-height:85px!important;flex:1 0 85px!important}
+ .whatsapp-page .whatsapp-message-area {min-height:90px;flex:1 0 90px}
+ .whatsapp-page .whatsapp-thread>div {flex-shrink:0}
+}

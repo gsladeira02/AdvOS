@@ -1,0 +1,5 @@
+'use client';
+import {AppShellClient} from '@/components/AppShellClient';
+import {WhatsappCentralClient} from '@/components/WhatsappCentralClient';
+const conversations=Array.from({length:25},(_,i)=>({id:'fixture-'+i,phone:'550000000'+String(i).padStart(2,'0'),department:'atendimento',last_message_at:'2026-12-18T11:00:00Z',last_message_body:'Mensagem de teste',last_message_direction:'inbound',unread_count:0}));
+export default function Page(){return <AppShellClient userName="Teste" firmName="Escritório teste" isAdmin><div className="whatsapp-page"><WhatsappCentralClient initialConversations={conversations} initialMessages={[]} initialSelectedId="" currentUserId="fixture-user" canConfigure/></div></AppShellClient>}

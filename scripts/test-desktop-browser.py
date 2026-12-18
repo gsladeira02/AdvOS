@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright, expect
 import re
+from urllib.parse import urlparse,parse_qs
 expect.set_options(timeout=20000)
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -12,9 +13,16 @@ with sync_playwright() as p:
  page.on('requestfailed',lambda req:print('REQUEST FAILED:',req.url,req.failure,flush=True))
  origin='http://127.0.0.1:3112'
  def mock_app(route):
-  route.fulfill(status=302,headers={'Location':origin+'/desktop-test/frame?advos-window=1'})
+  path='/desktop-test/whatsapp' if '/app/whatsapp' in route.request.url else '/desktop-test/frame'
+  route.fulfill(status=302,headers={'Location':origin+path+'?advos-window=1'})
  page.route(re.compile(r'^http://127\.0\.0\.1:3112/app/'),mock_app)
  page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
+ conversations=[{'id':f'fixture-{i}','phone':f'550000000{i:02d}','department':'atendimento','last_message_at':'2026-12-18T11:00:00Z','last_message_body':'Mensagem de teste','last_message_direction':'inbound','unread_count':0} for i in range(25)]
+ def whatsapp_conversations(route):
+  target=parse_qs(urlparse(route.request.url).query).get('conversationId',[''])[0]
+  route.fulfill(json={'ok':True,'conversations':conversations,'contacts':[],'messages':[],'selectedId':target})
+ page.route('**/api/whatsapp/conversations?*',whatsapp_conversations)
+ page.route('**/api/whatsapp/messages?*',lambda route:route.fulfill(json={'ok':True,'messages':[]}))
  calls=[]
  def finance(route):
   if route.request.method=='GET':
@@ -42,7 +50,17 @@ with sync_playwright() as p:
  window.get_by_label('Maximizar',exact=True).click()
  assert window.bounding_box()['y']>=34
  expect(page.locator('.os-clock')).to_be_visible()
+ expect(page.locator('.os-dock-wrap')).to_be_hidden()
+ assert window.bounding_box()['y']+window.bounding_box()['height']>=899
+ window.get_by_label('Restaurar',exact=True).click()
  expect(page.locator('.os-dock-wrap')).to_be_visible()
+ assert window.bounding_box()==before
+ window.get_by_label('Maximizar',exact=True).click()
+ expect(page.locator('.os-dock-wrap')).to_be_hidden()
+ window.get_by_label('Minimizar',exact=True).click()
+ expect(page.locator('.os-dock-wrap')).to_be_visible()
+ page.locator('.os-dock-item[title="Dashboard"]').click()
+ expect(page.locator('.os-dock-wrap')).to_be_hidden()
  window.get_by_label('Restaurar',exact=True).click()
  assert window.bounding_box()==before
  window.get_by_label('Minimizar',exact=True).click()
@@ -77,20 +95,37 @@ with sync_playwright() as p:
  window.get_by_label('Fechar',exact=True).click()
  expect(page.locator('.os-window')).to_have_count(0)
  page.locator('.os-dock-launcher').click()
- page.get_by_role('button',name='Remover Dashboard do Dock').click()
- page.get_by_role('button',name='Mover Clientes à direita').click()
+ dashboard_tile=page.locator('.os-launchpad-grid').get_by_role('button',name='Dashboard',exact=True)
+ expect(page.locator('.os-launchpad-grid button')).to_have_count(22)
+ dashboard_tile.click(button='right')
+ expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ dashboard_tile.click(button='right')
+ expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(1)
  page.locator('.os-launchpad-head button').click()
+ page.locator('.os-dock-item[title="Dashboard"]').click(button='right')
+ expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ page.locator('.os-dock-item[title="Clientes"]').drag_to(page.locator('.os-dock-item[title="Cobranças"]'))
  page.reload()
  expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ expect(page.locator('.os-dock-launcher')).to_have_css('background-color','rgba(0, 0, 0, 0)')
  names=page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')
  assert names.index('Cobranças')<names.index('Clientes'),names
  print('PASS desktop: relógio, maximizar/restaurar, minimizar, rascunho, redimensionar, editar, enviar e deduplicar, Dock persistente',flush=True)
  for width,height in [(768,1024),(390,844),(320,568)]:
   page.set_viewport_size({'width':width,'height':height})
-  page.locator('.os-dock-launcher').click()
-  page.locator('.os-app-tile').filter(has=page.get_by_text('Cobranças',exact=True)).locator('button').first.click()
+  launcher=page.locator('.os-dock-launcher')
+  expect(launcher).to_be_in_viewport()
+  assert launcher.bounding_box()['x']+launcher.bounding_box()['width']<=width
+  launcher.click()
+  page.locator('.os-launchpad-grid').get_by_role('button',name='Cobranças',exact=True).click()
   w=page.locator('.os-window')
   expect(w).to_be_visible()
+  w.get_by_label('Maximizar',exact=True).click()
+  expect(page.locator('.os-dock-wrap')).to_be_hidden()
+  expect(page.locator('.os-clock')).to_be_visible()
+  assert w.bounding_box()['y']+w.bounding_box()['height']>=height-1
+  w.get_by_label('Restaurar',exact=True).click()
+  expect(page.locator('.os-dock-wrap')).to_be_visible()
   box=w.bounding_box();assert box['y']>=34 and box['x']>=0 and box['x']+box['width']<=width+1 and box['y']+box['height']<=height-70,(width,box)
   f=page.frame_locator('iframe[title="Cobranças"]')
   expect(f.get_by_role('button',name='Editar cobrança')).to_be_visible()
@@ -101,5 +136,27 @@ with sync_playwright() as p:
   assert f.locator('[data-testid="table-scroll"]').evaluate('(e)=>e.scrollWidth>e.clientWidth')
   w.get_by_role('button',name='Fechar',exact=True).click()
   print('PASS viewport',width,height,flush=True)
+ # Exercise the actual WhatsApp central in a small application window, not a CSS-only mock.
+ for width,height in [(1440,900),(390,844),(320,568)]:
+  page.set_viewport_size({'width':width,'height':height})
+  page.locator('.os-dock-launcher').click()
+  page.locator('.os-launchpad-grid').get_by_role('button',name='WhatsApp',exact=True).click()
+  w=page.locator('.os-window')
+  f=page.frame_locator('iframe[title="WhatsApp"]')
+  panel=f.locator('.whatsapp-conversation-list')
+  expect(panel).to_be_visible()
+  list_scroll=f.locator('.whatsapp-list-scroll')
+  expect(list_scroll.locator('button')).to_have_count(25)
+  frame_area=f.locator('.whatsapp-page').bounding_box()
+  list_area=list_scroll.bounding_box()
+  assert abs(frame_area['y']+frame_area['height']-(list_area['y']+list_area['height']))<=4,(width,frame_area,list_area)
+  assert list_scroll.evaluate('(e)=>e.scrollHeight>e.clientHeight')
+  list_scroll.locator('button').first.click()
+  thread=f.locator('.whatsapp-thread')
+  expect(thread).to_be_visible()
+  assert abs(frame_area['y']+frame_area['height']-(thread.bounding_box()['y']+thread.bounding_box()['height']))<=4
+  expect(thread.locator('textarea')).to_be_visible()
+  w.get_by_role('button',name='Fechar',exact=True).click()
+  print('PASS WhatsApp fills window',width,height,flush=True)
  assert not errors,errors
  browser.close()
