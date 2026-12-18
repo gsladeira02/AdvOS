@@ -152,7 +152,7 @@ export async function attachWhatsappMediaToClientFolder(admin: any, input: {
 
   const message = input.message || {};
   const storagePath = String(message.storage_path || '').trim();
-  if (!storagePath) return null;
+  if (!storagePath||!storagePath.startsWith(input.lawFirmId+'/')||storagePath.split('/').includes('..')) return null;
 
   const externalId = String(message.external_id || message.id || '').trim();
   if (!externalId) return null;

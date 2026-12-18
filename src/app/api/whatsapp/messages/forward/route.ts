@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       const mediaType = ['image', 'video', 'audio', 'document', 'sticker'].includes(type);
       if (mediaType) {
         const storagePath = str(message.storage_path || message.raw_payload?.advos_storage_path);
-        if (!storagePath) throw new Error(`O arquivo da mensagem ${message.id} não está disponível para encaminhamento.`);
+        if (!storagePath||!storagePath.startsWith(profile.law_firm_id+'/')||storagePath.split('/').includes('..')) throw new Error(`O arquivo da mensagem ${message.id} não está disponível para encaminhamento.`);
         const download = await admin.storage.from('documents').download(storagePath);
         if (download.error || !download.data) throw new Error(download.error?.message || 'Não foi possível recuperar um dos arquivos para encaminhamento.');
         const buffer = Buffer.from(await download.data.arrayBuffer());

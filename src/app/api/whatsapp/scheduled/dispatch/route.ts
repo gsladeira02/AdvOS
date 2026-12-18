@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac,timingSafeEqual } from 'node:crypto';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { sendWhatsAppText,sendWhatsAppTemplate,MetaSendRejectedError } from '@/lib/whatsappApi';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
@@ -9,9 +9,12 @@ export const dynamic='force-dynamic';
 export const maxDuration=60;
 const table='whatsapp_scheduled_messages';
 function authorized(req:Request){
-  const expected=Buffer.from('Bearer '+(process.env.WHATSAPP_SCHEDULER_SECRET||''));
-  const actual=Buffer.from(req.headers.get('authorization')||'');
-  return schedulerConfigured()&&expected.length===actual.length&&timingSafeEqual(expected,actual);
+  if(!schedulerConfigured())return false;
+  const ts=req.headers.get('x-advos-timestamp')||'',signature=req.headers.get('x-advos-signature')||'';
+  if(!/^\d{10}$/.test(ts)||!/^[a-f0-9]{64}$/.test(signature)||signature.length!==64||Math.abs(Date.now()-Number(ts)*1000)>90000)return false;
+  const expected=Buffer.from(createHmac('sha256',process.env.WHATSAPP_SCHEDULER_SECRET||'').update('advos-whatsapp-schedule:'+ts).digest('hex'),'hex');
+  const actual=Buffer.from(signature,'hex');
+  return expected.length===actual.length&&timingSafeEqual(expected,actual);
 }
 export async function POST(req:Request){
   if(!authorized(req))return NextResponse.json({ok:false},{status:401});

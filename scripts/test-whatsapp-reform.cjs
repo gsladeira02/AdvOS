@@ -114,3 +114,16 @@ test('ambiguous media dispatch does not remove the stored attachment, and partia
  assert.match(forward,/sentCount===0&&\(!dispatched/);
  assert.match(forward,/finishWhatsappRequest\(reservation,retryAllowed\?'rejected':'uncertain'\)/);
 });
+test('scheduler authenticates signed current timestamps without exposing the secret',()=>{
+ const worker=fs.readFileSync('src/app/api/whatsapp/scheduled/dispatch/route.ts','utf8');
+ const code=worker.slice(worker.indexOf('function authorized('),worker.indexOf('export async function POST'));
+ const compiled=ts.transpileModule(code+'\nexports.authorized=authorized;',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+ const {createHmac,timingSafeEqual}=require('node:crypto'),secret='fixture-secret-only-12345678901234567890',exports={};
+ vm.runInNewContext(compiled,{exports,Buffer,createHmac,timingSafeEqual,schedulerConfigured:()=>true,process:{env:{WHATSAPP_SCHEDULER_SECRET:secret}}});
+ const tsNow=String(Math.floor(Date.now()/1000)),old=String(Number(tsNow)-120);
+ const signature=timestamp=>createHmac('sha256',secret).update('advos-whatsapp-schedule:'+timestamp).digest('hex');
+ const req=(timestamp,sig)=>({headers:{get:key=>key==='x-advos-timestamp'?timestamp:sig}});
+ assert.equal(exports.authorized(req(tsNow,signature(tsNow))),true);
+ assert.equal(exports.authorized(req(old,signature(old))),false);
+ assert.equal(exports.authorized(req(tsNow,'0'.repeat(64))),false);
+});

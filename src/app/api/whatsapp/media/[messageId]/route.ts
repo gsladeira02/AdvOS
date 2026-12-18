@@ -82,6 +82,7 @@ export async function GET(req: Request, context: { params: Promise<{ messageId: 
     const filename = safeFilename(message.file_name || mediaNode(message)?.filename || message.body, `whatsapp-${message.id}`);
 
     if (message.storage_path) {
+      if(!String(message.storage_path).startsWith(profile.law_firm_id+'/')||String(message.storage_path).split('/').includes('..'))return new NextResponse('Mídia não encontrada.',{status:404});
       const { data: stored, error: storedError } = await admin.storage.from('documents').download(message.storage_path);
       if (!storedError && stored) {
         const maxMedia = 25 * 1024 * 1024;
