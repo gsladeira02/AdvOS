@@ -16,10 +16,12 @@ insert into public.whatsapp_messages(id,law_firm_id,conversation_id,external_id,
 \ir ../supabase/v9_85_whatsapp_history_receipts.sql
 \ir ../supabase/v9_86_whatsapp_personal_preferences.sql
 \ir ../supabase/v9_87_whatsapp_scheduling_receipts.sql
+\ir ../supabase/v9_88_whatsapp_client_links.sql
 -- Reapplication is safe and leaves existing message history intact.
 \ir ../supabase/v9_85_whatsapp_history_receipts.sql
 \ir ../supabase/v9_86_whatsapp_personal_preferences.sql
 \ir ../supabase/v9_87_whatsapp_scheduling_receipts.sql
+\ir ../supabase/v9_88_whatsapp_client_links.sql
 set role service_role;
 insert into public.whatsapp_personal_preferences(law_firm_id,auth_user_id,target_kind,target_id,conversation_id,preference,value) values
 ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','conversation','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000004','draft','Rascunho A'),
@@ -58,4 +60,15 @@ do $$
 begin
  if (select count(*) from public.whatsapp_messages where external_id='wamid.schedule' and body='Teste isolado' and status='sent')<>1 then raise exception 'Schedule history recovery failed';end if;
  if not exists(select 1 from public.whatsapp_scheduled_messages where external_id='wamid.schedule' and state='sent') then raise exception 'Schedule reconciliation failed';end if;
+end $$;
+
+insert into public.whatsapp_message_links(law_firm_id,message_id,conversation_id,target_kind,target_id) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000004','case','00000000-0000-4000-8000-000000000009');
+do $$
+begin
+ if has_table_privilege('authenticated','public.whatsapp_message_links','select') then raise exception 'Message links exposed';end if;
+ begin
+ insert into public.whatsapp_message_links(law_firm_id,message_id,conversation_id,target_kind,target_id) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000009','case','00000000-0000-4000-8000-000000000009');
+ raise exception 'Invalid link accepted';
+ exception when check_violation then null;
+ end;
 end $$;

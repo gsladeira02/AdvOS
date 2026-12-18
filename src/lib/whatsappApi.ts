@@ -240,7 +240,7 @@ export async function sendWhatsAppText(input: {
     sent_by: input.sentBy || null,
     raw_payload: input.automation
       ? { ...payload, advos: { automated: true, auto_reply_rule_id: input.automation.ruleId || null, auto_reply_rule_name: input.automation.ruleName || 'Resposta automática' } }
-      : replyExternalId ? { ...payload, context: { id: replyExternalId } } : payload,
+      : input.dispatch?.callbackData?.startsWith('advos-schedule:') ? {...payload,advos:{scheduled:true,job_id:input.dispatch.callbackData.slice('advos-schedule:'.length)}} : replyExternalId ? { ...payload, context: { id: replyExternalId } } : payload,
   }).select('*').single();
 
   if(savedMessageError?.code==='23505'&&input.dispatch?.callbackData?.startsWith('advos-schedule:')){
@@ -360,6 +360,7 @@ export async function sendWhatsAppTemplate(input: {
       advos_template_name: templateName,
       advos_template_language: cleanTemplateLanguage(input.language),
       advos_template_parameters: input.parameters || [],
+      ...(input.dispatch?.callbackData?.startsWith('advos-schedule:')?{advos:{scheduled:true,job_id:input.dispatch.callbackData.slice('advos-schedule:'.length)}}:{}),
     },
   }).select('*').single();
 

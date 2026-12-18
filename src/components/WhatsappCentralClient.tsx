@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, Bell, BellOff, Check, CheckCheck, Download, Filter, MessageCircle, RefreshCw, Search, Settings2, UserCheck, Users, X } from 'lucide-react';
+import { Archive, Bell, BellOff, Check, CheckCheck, CheckSquare, Download, Filter, MessageCircle, RefreshCw, Search, Settings2, UserCheck, Users, X } from 'lucide-react';
 import { WhatsappThread, type WhatsappTemplateOption } from '@/components/WhatsappThread';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { WhatsappSettingsCenter } from '@/components/WhatsappSettingsCenter';
@@ -162,6 +162,32 @@ export function WhatsappCentralClient({
   const [personalAvailable,setPersonalAvailable]=useState(false);
   const [personalFilter,setPersonalFilter]=useState<'all'|'favorite'|'archived'>('all');
   const [conversationMenu,setConversationMenu]=useState<any>(null);
+  const [batchMode,setBatchMode]=useState(false);
+  const [batchIds,setBatchIds]=useState<Set<string>>(()=>new Set());
+  const [batchBusy,setBatchBusy]=useState(false);
+  function toggleBatch(id:string){
+    setBatchIds(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else if(next.size<30)next.add(id);return next;});
+  }
+  async function runBatch(action:string){
+    if(batchBusy||!batchIds.size)return;
+    setBatchBusy(true);setError(null);
+    const failures:string[]=[];
+    if((action==='mark_read'||action==='mark_unread')&&batchIds.has(selectedIdRef.current))closeConversation();
+    for(const id of batchIds){
+      try{
+        const mark=action==='mark_read'||action==='mark_unread';
+        const preference=action==='archive'||action==='unarchive'?'archived':action==='mute'||action==='unmute'?'muted':'pinned';
+        const value=['archive','mute','pin'].includes(action);
+        const response=await fetch(mark?'/api/whatsapp/conversations/manage':'/api/whatsapp/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(mark?{conversationId:id,action}:{kind:'conversation',id,preference,value})});
+        const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Falha.');
+        if(mark)setConversations(current=>current.map(row=>row.id===id?{...row,unread_count:result.unreadCount}:row));
+        else setPersonalFlags(current=>({...current,['conversation:'+id+':'+preference]:value}));
+      }catch{failures.push(id);}
+    }
+    setBatchIds(new Set(failures));setBatchMode(Boolean(failures.length));setBatchBusy(false);
+    if(failures.length)setError(failures.length+' conversa(s) não foram atualizadas. Revise e tente novamente.');
+    void load(selectedIdRef.current,true);
+  }
   const conversationLongPressRef=useRef<ReturnType<typeof setTimeout>|null>(null);
   const conversationLongPressConsumed=useRef(false);
   function personalTarget(item:any){return item?.virtual?{kind:'contact',id:String(item.client_id||item.id).replace(/^client:/,'')}:{kind:'conversation',id:String(item.id)};}
@@ -241,6 +267,7 @@ export function WhatsappCentralClient({
   const [selectedExportIds, setSelectedExportIds] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  useEffect(()=>{setBatchMode(false);setBatchIds(new Set());},[workspaceView,activeTab,searchMessages,query]);
   const [notificationPermission, setNotificationPermission] = useState<'default' | 'granted' | 'denied'>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'denied';
     return Notification.permission;
@@ -745,14 +772,16 @@ export function WhatsappCentralClient({
       <button
         type="button"
         key={`${kind}-${item.id}`}
-        onClick={() => {if(conversationLongPressConsumed.current){conversationLongPressConsumed.current=false;return;}selectConversation(item,kind);}}
+        onClick={() => {if(conversationLongPressConsumed.current){conversationLongPressConsumed.current=false;return;}if(batchMode){if(!batchBusy&&!item.virtual&&!isContact)toggleBatch(String(item.id));return;}selectConversation(item,kind);}}
+        aria-pressed={batchMode?batchIds.has(String(item.id)):undefined}
         onContextMenu={event=>{if(personalAvailable){event.preventDefault();setConversationMenu(item);}}}
         onTouchStart={()=>{if(!personalAvailable)return;conversationLongPressConsumed.current=false;conversationLongPressRef.current=setTimeout(()=>{conversationLongPressConsumed.current=true;setConversationMenu(item);},520);}}
         onTouchEnd={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
         onTouchMove={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
         onTouchCancel={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
-        className={`whatsapp-list-item flex w-full items-center gap-2 border-b border-[#eef1ef] px-2.5 py-2 text-left transition hover:bg-[#f5f6f6] ${active ? 'bg-[#e7f3ef]' : 'bg-white'}`}
+        className={`whatsapp-list-item flex w-full items-center gap-2 border-b border-[#eef1ef] px-2.5 py-2 text-left transition hover:bg-[#f5f6f6] ${(batchMode?batchIds.has(String(item.id)):active) ? 'bg-[#e7f3ef]' : 'bg-white'}`}
       >
+        {batchMode&&!isContact&&<span aria-hidden="true" className={'grid h-4 w-4 shrink-0 place-items-center rounded border '+(batchIds.has(String(item.id))?'border-[#075e54] bg-[#075e54] text-white':'border-slate-300 bg-white')}>{batchIds.has(String(item.id))&&<Check size={12}/>}</span>}
         {item?.client_id || item?.clients?.id ? (
           <ClientAvatar
             clientId={item?.client_id || item?.clients?.id}
@@ -809,7 +838,7 @@ export function WhatsappCentralClient({
               </div>
               <div className="whatsapp-list-meta mt-1 flex min-w-0 items-center gap-1 text-[8px] font-bold text-slate-400">
                 <UserCheck size={9} className="shrink-0" />
-                <span className={`truncate ${item?.assigned_user?.full_name ? 'text-slate-500' : 'text-amber-600'}`}>{item?.assigned_user?.full_name || 'Sem responsável'}</span>
+                <span className={`truncate ${item?.assigned_user?.full_name ? 'text-slate-500' : 'text-amber-600'}`}>{item?.assigned_user?.full_name ? (item.assigned_to&&String(item.assigned_to)!==currentUserId?'Responsável: ':'')+item.assigned_user.full_name : 'Sem responsável'}</span>
               </div>
               {isLead && item?.lead?.qualified_automatically && (
                 <div className="whatsapp-list-meta mt-1 flex min-w-0 items-center gap-1 text-[8px] font-black text-emerald-700">
@@ -895,7 +924,8 @@ export function WhatsappCentralClient({
       <section className={`whatsapp-panel whatsapp-conversation-list flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'is-list-open' : ''}`}>
         <div className="shrink-0 border-b border-[#d6ddd6] bg-[#f0f2f5] p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
+            {personalAvailable&&activeTab!=='contatos'&&!searchMessages&&<button type="button" aria-label={batchMode?'Sair da seleção':'Selecionar conversas'} title={batchMode?'Sair da seleção':'Selecionar conversas'} disabled={batchBusy} onClick={()=>{setBatchMode(value=>!value);setBatchIds(new Set());}} className={'grid h-8 w-8 shrink-0 place-items-center rounded-lg border '+(batchMode?'border-[#075e54] bg-[#e7f3ef] text-[#075e54]':'border-[#d6ddd6] bg-white text-slate-600')}><CheckSquare size={14}/></button>}
             <button
               type="button"
               title="Atualizar agora"
@@ -982,6 +1012,10 @@ export function WhatsappCentralClient({
         </div>
 
         {conversationMenu&&<div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setConversationMenu(null)}><div role="dialog" aria-label="Ações da conversa" className="max-w-full w-64 rounded-xl border bg-white p-2 shadow-xl" onClick={event=>event.stopPropagation()}><div className="flex items-center justify-between px-2 py-1"><b className="truncate text-xs">{titleFor(conversationMenu)}</b><button type="button" aria-label="Fechar ações" onClick={()=>setConversationMenu(null)}><X size={14}/></button></div>{[['favorite','Favoritar','Remover favorito'],...(conversationMenu.virtual?[]:[['pinned','Fixar conversa','Desafixar conversa'],['archived','Arquivar para mim','Desarquivar'],['muted','Silenciar para mim','Ativar notificações']])].map(([flag,off,on])=><button type="button" key={flag} className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void updatePersonalFlag(conversationMenu,flag)}>{personalFlags[personalKey(conversationMenu,flag)]?on:off}</button>)}{!conversationMenu.virtual&&<button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void markConversationRead(conversationMenu)}>{Number(conversationMenu.unread_count||0)>0?'Marcar como lida':'Marcar como não lida'}</button>}</div></div>}
+        {batchMode&&<div className="shrink-0 border-b border-slate-200 bg-white p-2 text-xs">
+          <div className="mb-1 flex items-center justify-between"><b>{batchIds.size}/30 selecionadas</b><button type="button" disabled={batchBusy} onClick={()=>{setBatchIds(new Set());setBatchMode(false);}} className="rounded p-1" aria-label="Cancelar seleção"><X size={14}/></button></div>
+          <div className="flex flex-wrap gap-1">{[['mark_read','Lidas'],['mark_unread','Não lidas'],[personalFilter==='archived'?'unarchive':'archive',personalFilter==='archived'?'Desarquivar':'Arquivar'],['mute','Silenciar'],['unmute','Reativar'],['pin','Fixar'],['unpin','Desafixar']].map(([action,label])=><button type="button" key={action} disabled={batchBusy||!batchIds.size} className="rounded bg-slate-100 px-2 py-1.5 disabled:opacity-40" onClick={()=>void runBatch(action)}>{label}</button>)}</div>
+        </div>}
         <div className="whatsapp-list-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           {renderList()}
         </div>

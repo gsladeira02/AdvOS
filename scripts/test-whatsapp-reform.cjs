@@ -96,3 +96,13 @@ test('worker claims atomically and does not requeue ambiguous sends',()=>{
  assert.match(worker,/validateApproved:true/);
  assert.doesNotMatch(worker,/state:'queued'/);
 });
+
+test('client panel scopes financial records and validates message visibility before linking',()=>{
+ const route=fs.readFileSync('src/app/api/whatsapp/client-panel/route.ts','utf8');
+ assert.match(route,/\.eq\('financial_contracts\.law_firm_id',firm\)\.eq\('financial_contracts\.client_id',client\)/);
+ assert.match(route,/\.eq\('law_firm_id',firm\)\.eq\('client_id',client\)\.eq\('id',id\)/);
+ assert.match(route,/whatsapp_message_user_hides/);
+ assert.match(route,/await assertTarget\(admin,firm,conversation.client_id,kind,targetId\)/);
+ assert.match(route,/source:'whatsapp',related_entity:'whatsapp_conversation'/);
+ assert.doesNotMatch(route,/from\('financial_installments'\)\.(insert|update|delete)/);
+});

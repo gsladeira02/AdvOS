@@ -62,6 +62,15 @@ with sync_playwright() as p:
    scheduled[job_id]={'id':job_id,'body':body['body'],'mode':body['mode'],'scheduled_for':body['scheduledFor'],'state':'queued','editable':True}
   route.fulfill(json={'ok':True,'id':job_id})
  page.route('**/api/whatsapp/scheduled*',schedule_route)
+ reminders=[]
+ def client_panel(route):
+  if route.request.method=='GET':
+   route.fulfill(json={'ok':True,'client':{'id':'fixture-client','name':'Cliente de teste'},'contracts':[],'generated':[],'cases':[],'charges':[],'links':[],'reminders':reminders});return
+  body=route.request.post_data_json
+  assert body['action']=='reminder'
+  reminders.append({'id':body['requestId'],'due_date':body['dueDate'],'status':'pendente','description':body['description'],'responsible':'Teste'})
+  route.fulfill(json={'ok':True})
+ page.route('**/api/whatsapp/client-panel*',client_panel)
  calls=[]
  def finance(route):
   if route.request.method=='GET':
@@ -249,6 +258,23 @@ with sync_playwright() as p:
  expect(schedule.get_by_text('Cancelada',exact=True)).to_be_visible()
  schedule.get_by_label('Fechar agendamentos').click()
  print('PASS scheduled message create, edit and cancel (mock API)',flush=True)
+ thread.get_by_role('button',name='Dados do cliente',exact=True).click()
+ client_panel_dialog=thread.get_by_role('dialog',name='Dados do cliente')
+ expect(client_panel_dialog.get_by_text('Cliente de teste')).to_be_visible()
+ client_panel_dialog.locator('input[type=date]').fill((datetime.now()+timedelta(days=2)).strftime('%Y-%m-%d'))
+ client_panel_dialog.get_by_label('Nota do lembrete').fill('Retornar ao contato')
+ client_panel_dialog.get_by_role('button',name='Criar tarefa').click()
+ expect(client_panel_dialog.get_by_text('Retornar ao contato',exact=True)).to_be_visible()
+ client_panel_dialog.get_by_label('Fechar painel do cliente').click()
+ f.get_by_role('button',name='Selecionar conversas').click()
+ f.locator('.whatsapp-list-scroll').locator('button').nth(0).click()
+ f.locator('.whatsapp-list-scroll').locator('button').nth(1).click()
+ expect(f.get_by_text('2/30 selecionadas')).to_be_visible()
+ f.get_by_role('button',name='Silenciar',exact=True).click()
+ expect(f.get_by_text('2/30 selecionadas')).to_be_hidden()
+ assert preferences.get(('conversation',conversations[0]['id'],'muted')) is True
+ assert preferences.get(('conversation',conversations[1]['id'],'muted')) is True
+ print('PASS client panel, task reminder and batch conversation actions',flush=True)
  f.get_by_role('button',name='Pesquisar todas as mensagens').click()
  f.get_by_role('textbox',name='Pesquisar no WhatsApp').fill('Mensagem repetida')
  expect(f.locator('.whatsapp-list-scroll').get_by_role('button')).to_have_count(2)

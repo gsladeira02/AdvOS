@@ -32,6 +32,7 @@ import {
 import { renderMessageTemplate } from '@/lib/messageTemplates';
 import { WhatsappSpecialComposer, type WhatsappSpecialKind } from '@/components/WhatsappSpecialComposer';
 import { WhatsappCallPanel } from '@/components/WhatsappCallPanel';
+import { WhatsappClientPanel } from '@/components/WhatsappClientPanel';
 import { WhatsappSchedulePanel } from '@/components/WhatsappSchedulePanel';
 import { WhatsappConversationControls } from '@/components/WhatsappConversationControls';
 import { WhatsappLocationCard } from '@/components/WhatsappLocationCard';
@@ -605,6 +606,7 @@ export function WhatsappThread({
   }
 
   const [scheduleOpen,setScheduleOpen]=useState(false);
+  const [clientPanel,setClientPanel]=useState<{messageId:string}|null>(null);
   const [modelDraft,setModelDraft]=useState(false);
   const [items, setItems] = useState<MessageListItem[]>(messages || []);
   const [sending, setSending] = useState(false);
@@ -1723,10 +1725,10 @@ export function WhatsappThread({
               {title.split(' ').filter(Boolean).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase() || '?'}
             </div>
           )}
-          <div className="min-w-0">
+          <button type="button" disabled={conversation?.virtual} aria-label="Dados do cliente" title="Cliente e atendimento" onClick={()=>setClientPanel({messageId:""})} className="min-w-0 text-left disabled:cursor-default">
             <h2 className="break-safe text-sm font-black leading-tight">{title}</h2>
             <p className="truncate text-[10px] font-bold text-white/75">{conversation.phone}</p>
-          </div>
+          </button>
         </div>
         <div className="flex items-center gap-2">
           <div className={`hidden items-center gap-1 rounded-full px-2 py-1 text-[10px] font-black sm:inline-flex ${live ? 'bg-white/15 text-white' : 'bg-white/10 text-white/70'}`}>
@@ -2024,6 +2026,7 @@ export function WhatsappThread({
       </div>
       )}
 
+      {clientPanel&&!conversation?.virtual&&<WhatsappClientPanel conversationId={threadIdentity} messageId={clientPanel.messageId} onClose={()=>setClientPanel(null)}/>}
       {scheduleOpen&&!conversation?.virtual&&<WhatsappSchedulePanel conversationId={threadIdentity} closed={isClosed} templates={templates} draft={text} onClose={()=>setScheduleOpen(false)}/>}
 
       {menuMessage && <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setMenuId(null)}>
@@ -2032,6 +2035,7 @@ export function WhatsappThread({
           {(!isClosed && !file && !recordedAudio && !recording && menuMessage.external_id && menuMessage.status!=='failed') && <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{setReplyId(String(menuMessage.id));setMenuId(null);textareaRef.current?.focus();}}>Responder</button>}
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={async()=>{try{await navigator.clipboard.writeText(String(menuMessage.body||''));setFeedback('Mensagem copiada.');}catch{setFeedback('Não foi possível copiar.');}setMenuId(null);}}>Copiar texto</button>
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{startForwardSelection(menuMessage);setMenuId(null);}}>Selecionar / encaminhar</button>
+          {!conversation?.virtual&&conversation?.client_id&&<button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{setClientPanel({messageId:String(menuMessage.id)});setMenuId(null);}}>Vincular a registro do cliente</button>}
           <button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>{void shareMessage(menuMessage);setMenuId(null);}}>Compartilhar</button>
           {menuMessage.external_id && <div className="flex flex-wrap gap-1 border-y border-slate-100 p-2">{reactionOptions.map(emoji=><button key={emoji} aria-label={'Reagir '+emoji} className="rounded p-1 hover:bg-slate-100" onClick={()=>{void reactToMessage(menuMessage,emoji);setMenuId(null);}}>{emoji}</button>)}{menuMessage.reaction_emoji && <button className="rounded px-2 py-1 text-[10px]" onClick={()=>{void reactToMessage(menuMessage,'');setMenuId(null);}}>Remover reação</button>}</div>}
           {conversation?.client_id&&menuMessage.storage_path&&<button className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100" onClick={()=>void saveMediaToClient(menuMessage)}>Salvar na pasta do cliente</button>}
