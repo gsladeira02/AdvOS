@@ -20,7 +20,7 @@ export function playIncomingChime(context: AudioContext) {
   if (context.state !== 'running') return false;
   const start = context.currentTime + 0.015;
   const master = context.createGain();
-  master.gain.value = 0.35;
+  master.gain.value = 0.85;
   master.connect(context.destination);
   const notes = [{ frequency: 880, at: 0, duration: 0.38 }, { frequency: 1318.51, at: 0.115, duration: 0.52 }];
   for (const note of notes) {
@@ -30,7 +30,7 @@ export function playIncomingChime(context: AudioContext) {
     oscillator.type = 'sine';
     oscillator.frequency.setValueAtTime(note.frequency, time);
     envelope.gain.setValueAtTime(0.0001, time);
-    envelope.gain.exponentialRampToValueAtTime(0.24, time + 0.018);
+    envelope.gain.exponentialRampToValueAtTime(0.48, time + 0.018);
     envelope.gain.exponentialRampToValueAtTime(0.0001, time + note.duration);
     oscillator.connect(envelope);
     envelope.connect(master);

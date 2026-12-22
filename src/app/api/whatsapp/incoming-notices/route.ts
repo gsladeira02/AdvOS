@@ -19,7 +19,7 @@ export async function GET() {
       .like('external_id', 'wamid.%')
       .is('deleted_at', null)
       .is('remote_deleted_at', null)
-      .gte('created_at', new Date(Date.now() - 120_000).toISOString())
+      .gte('created_at', new Date(Date.now() - 900_000).toISOString())
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(200);
