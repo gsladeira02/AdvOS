@@ -137,6 +137,14 @@ with sync_playwright() as p:
  expect(frame.get_by_label('Rascunho')).to_be_visible()
  # Confirm the real WAV is decoded and actually enters playing state, with no audio for historic or muted IDs.
  assert page.evaluate('window.__whatsappAudioPlayed')==0
+ def await_sound_count(count):
+  # Evaluate via Playwright rather than eval() inside the protected page.
+  for _ in range(80):
+   actual=page.evaluate('window.__whatsappAudioPlayed')
+   if actual==count: return
+   if actual>count: break
+   page.wait_for_timeout(100)
+  assert page.evaluate('window.__whatsappAudioPlayed')==count, (count,page.evaluate('window.__whatsappAudioPlayed'),page.evaluate('window.__whatsappChimeNotes'))
  def refresh_sound():
   with page.expect_response('**/api/whatsapp/incoming-notices'):
    page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -147,7 +155,7 @@ with sync_playwright() as p:
  assert page.evaluate('window.__whatsappAudioPlayed')==0
  incoming.append({'id':'new-inbound','muted':False})
  refresh_sound()
- page.wait_for_function('window.__whatsappAudioPlayed === 1')
+ await_sound_count(1)
  refresh_sound()
  assert page.evaluate('window.__whatsappAudioPlayed')==1
  page.get_by_role('button',name='Notificações',exact=True).click()
@@ -163,7 +171,7 @@ with sync_playwright() as p:
  refresh_sound()
  assert page.evaluate('window.__whatsappAudioPlayed')==1
  page.get_by_role('button',name='Testar som',exact=True).click()
- page.wait_for_function('window.__whatsappAudioPlayed === 2')
+ await_sound_count(2)
  page.get_by_role('button',name='Fechar notificações').click()
  page.wait_for_timeout(900)
  # Browser rejects both audio mechanisms: the app offers a manual activation
@@ -175,7 +183,7 @@ with sync_playwright() as p:
  expect(action).to_be_visible()
  page.evaluate('window.__forceSoundBlocked=false')
  action.click()
- page.wait_for_function('window.__whatsappAudioPlayed === 3')
+ await_sound_count(3)
  page.wait_for_timeout(850)
  assert page.evaluate('window.__whatsappAudioPlayed')==3
  expect(action).to_have_count(0)
