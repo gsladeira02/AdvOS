@@ -596,7 +596,13 @@ export function WhatsappCentralClient({
         channel = supabase
           .channel('advos-whatsapp-live')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_conversations' }, refreshFromRealtime)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_messages' }, refreshFromRealtime)
+           .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_messages' }, payload => {
+            if (payload.eventType === 'INSERT' && payload.new?.direction === 'inbound') {
+              if (window.parent !== window) window.parent.postMessage({ type: 'advos:whatsapp-incoming-refresh' }, window.location.origin);
+              else window.dispatchEvent(new Event('advos:whatsapp-incoming-refresh'));
+            }
+            refreshFromRealtime();
+          })
           .subscribe((status) => {
             if (!active) return;
             if (status === 'SUBSCRIBED') {

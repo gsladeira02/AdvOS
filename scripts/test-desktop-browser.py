@@ -1,5 +1,5 @@
 from playwright.sync_api import sync_playwright, expect
-import re
+import re,os
 from urllib.parse import urlparse,parse_qs
 from datetime import datetime,timedelta
 expect.set_options(timeout=20000)
@@ -30,13 +30,22 @@ def assert_charge_dialog(frame, iframe):
  print('PASS confirmation remains visible without page scrolling',area['width'],area['height'],flush=True)
 
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ browser=p.chromium.launch(headless=True,channel=os.environ.get('ADVOS_PLAYWRIGHT_CHANNEL') or None,ignore_default_args=['--mute-audio'],args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
  page=context.new_page()
  page.add_init_script("""(() => {
    window.__whatsappChimeNotes=0;
+   window.__whatsappAudioPlayed=0;
+   window.__forceSoundBlocked=false;
+   const originalPlay=HTMLMediaElement.prototype.play;
+   HTMLMediaElement.prototype.play=function(){
+     if (!this.src.includes('/sounds/whatsapp-incoming.wav')) return originalPlay.apply(this,arguments);
+     if(window.__forceSoundBlocked) return Promise.reject(new DOMException('Blocked for test','NotAllowedError'));
+     this.addEventListener('playing',()=>{if(this.duration>0 && this.readyState>=2)window.__whatsappAudioPlayed++},{once:true});
+     return originalPlay.apply(this,arguments);
+   };
    const create=AudioContext.prototype.createOscillator;
-   AudioContext.prototype.createOscillator=function(){window.__whatsappChimeNotes++;return create.apply(this,arguments)};
+   AudioContext.prototype.createOscillator=function(){if(window.__forceSoundBlocked)throw new Error('Blocked for test');window.__whatsappChimeNotes++;return create.apply(this,arguments)};
  })()""")
  page.set_default_timeout(15000)
  errors=[]
@@ -126,21 +135,29 @@ with sync_playwright() as p:
  page.locator('.os-dock-item[title="Dashboard"]').click()
  frame=page.frame_locator('iframe[title="Dashboard"]')
  expect(frame.get_by_label('Rascunho')).to_be_visible()
- # Incoming audio works at desktop level, with WhatsApp closed, and does not replay old/muted messages.
- assert page.evaluate('window.__whatsappChimeNotes')==0
+ # Confirm the real WAV is decoded and actually enters playing state, with no audio for historic or muted IDs.
+ assert page.evaluate('window.__whatsappAudioPlayed')==0
+ def await_sound_count(count):
+  # Evaluate via Playwright rather than eval() inside the protected page.
+  for _ in range(80):
+   actual=page.evaluate('window.__whatsappAudioPlayed')
+   if actual==count: return
+   if actual>count: break
+   page.wait_for_timeout(100)
+  assert page.evaluate('window.__whatsappAudioPlayed')==count, (count,page.evaluate('window.__whatsappAudioPlayed'),page.evaluate('window.__whatsappChimeNotes'))
  def refresh_sound():
   with page.expect_response('**/api/whatsapp/incoming-notices'):
    page.evaluate("window.dispatchEvent(new Event('focus'))")
-  page.wait_for_timeout(300)
+  page.wait_for_timeout(350)
  refresh_sound()
  incoming.append({'id':'muted-inbound','muted':True})
  refresh_sound()
- assert page.evaluate('window.__whatsappChimeNotes')==0
+ assert page.evaluate('window.__whatsappAudioPlayed')==0
  incoming.append({'id':'new-inbound','muted':False})
  refresh_sound()
- page.wait_for_function('window.__whatsappChimeNotes === 2')
+ await_sound_count(1)
  refresh_sound()
- assert page.evaluate('window.__whatsappChimeNotes')==2
+ assert page.evaluate('window.__whatsappAudioPlayed')==1
  page.get_by_role('button',name='Notificações',exact=True).click()
  toggle_sound=page.get_by_role('button',name='Som do WhatsApp')
  expect(toggle_sound).to_have_attribute('aria-pressed','true')
@@ -148,13 +165,29 @@ with sync_playwright() as p:
  expect(toggle_sound).to_have_attribute('aria-pressed','false')
  incoming.append({'id':'off-inbound','muted':False})
  refresh_sound()
- assert page.evaluate('window.__whatsappChimeNotes')==2
+ assert page.evaluate('window.__whatsappAudioPlayed')==1
  toggle_sound.click()
  expect(toggle_sound).to_have_attribute('aria-pressed','true')
  refresh_sound()
- assert page.evaluate('window.__whatsappChimeNotes')==2
+ assert page.evaluate('window.__whatsappAudioPlayed')==1
+ page.get_by_role('button',name='Testar som',exact=True).click()
+ await_sound_count(2)
  page.get_by_role('button',name='Fechar notificações').click()
- print('PASS incoming sound: baseline, actual inbound IDs, muted, duplicate, toggle',flush=True)
+ page.wait_for_timeout(900)
+ # Browser rejects both audio mechanisms: the app offers a manual activation
+ # instead of silently discarding the new incoming alert.
+ page.evaluate('window.__forceSoundBlocked=true')
+ incoming.append({'id':'blocked-inbound','muted':False})
+ refresh_sound()
+ action=page.get_by_role('button',name='Som do WhatsApp indisponível. Clique para testar.')
+ expect(action).to_be_visible()
+ page.evaluate('window.__forceSoundBlocked=false')
+ action.click()
+ await_sound_count(3)
+ page.wait_for_timeout(850)
+ assert page.evaluate('window.__whatsappAudioPlayed')==3
+ expect(action).to_have_count(0)
+ print('PASS incoming sound: actual WAV playback, silent history, muted, dedup, toggle, preview and blocked playback recovery',flush=True)
  frame.get_by_label('Rascunho').fill('Meu rascunho')
  window=page.locator('.os-window')
  before=window.bounding_box()

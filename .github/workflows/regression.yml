@@ -20,7 +20,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: python3 -m pip install playwright==1.62.0
-      - run: python3 -m playwright install --with-deps chromium
+      - name: Preparar navegador do teste
+        run: |
+          if command -v google-chrome >/dev/null && google-chrome --version; then
+            echo "ADVOS_PLAYWRIGHT_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            timeout 180 python3 -m playwright install --with-deps chromium
+          fi
       - run: bash scripts/run-browser-regression.sh
 
   whatsapp_schema:
