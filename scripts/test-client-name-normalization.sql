@@ -48,12 +48,12 @@ insert into public.clients(id,name,doc,asaas_customer_id) values
  ('00000000-0000-4000-8000-000000000013','éRICA de SOUZA','doc-teste-3',null),
  ('00000000-0000-4000-8000-000000000014','PEDRO DOS REIS','doc-teste-4','cus_test_4');
 
-do $
+do $$
 begin
   if not exists(select 1 from public.clients where id='00000000-0000-4000-8000-000000000013' and name='Érica de Souza')
     or not exists(select 1 from public.clients where id='00000000-0000-4000-8000-000000000014' and name='Pedro dos Reis')
   then raise exception 'Novo cliente não normalizado'; end if;
-end $;
+end $$;
 
 update public.clients set name='MARIA DA CONCEIÇÃO' where id='00000000-0000-4000-8000-000000000013';
 insert into public.clients(id,name,doc,asaas_customer_id) values
