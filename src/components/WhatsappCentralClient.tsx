@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, Bell, BellOff, Check, CheckCheck, Download, Filter, MessageCircle, RefreshCw, Search, Settings2, UserCheck, Users, X } from 'lucide-react';
+import { Archive, Bell, BellOff, Check, CheckCheck, CheckSquare, Download, Filter, MessageCircle, RefreshCw, Search, Settings2, UserCheck, Users, X } from 'lucide-react';
 import { WhatsappThread, type WhatsappTemplateOption } from '@/components/WhatsappThread';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { WhatsappSettingsCenter } from '@/components/WhatsappSettingsCenter';
 import { ClientAvatar } from '@/components/ClientAvatar';
+import { notifyWhatsAppSent } from '@/lib/desktopNotifications';
 
 function titleFor(conversation: any) {
   return conversation?.clients?.name || conversation?.lead?.name || conversation?.lead_name || conversation?.phone || 'Conversa';
@@ -24,7 +25,7 @@ function initials(name: string) {
 function shortTime(value?: string) {
   if (!value) return 'Sem mensagens';
   try {
-    return new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   } catch {
     return '';
   }
@@ -35,17 +36,17 @@ function conversationListTime(value?: string) {
   try {
     const date = new Date(value);
     const now = new Date();
-    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startMessageDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const diffDays = Math.round((startToday.getTime() - startMessageDay.getTime()) / 86400000);
-
-    if (diffDays === 0) return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const zone = 'America/Sao_Paulo';
+    const dayKey = (d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+    const dateKey=dayKey(date),todayKey=dayKey(now);
+    const diffDays=Math.round((Date.parse(todayKey)-Date.parse(dateKey))/86400000);
+    if (diffDays === 0) return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit',timeZone:zone });
     if (diffDays === 1) return 'Ontem';
     if (diffDays > 1 && diffDays < 7) {
-      const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+      const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short',timeZone:zone }).replace('.', '');
       return weekday.charAt(0).toUpperCase() + weekday.slice(1);
     }
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: date.getFullYear() === now.getFullYear() ? undefined : '2-digit' });
+    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: dateKey.slice(0,4) === todayKey.slice(0,4) ? undefined : '2-digit',timeZone:zone });
   } catch {
     return '';
   }
@@ -158,6 +159,83 @@ export function WhatsappCentralClient({
   const [messages, setMessages] = useState(initialMessages || []);
   const [selectedId, setSelectedId] = useState(initialSelectedId || '');
   const [query, setQuery] = useState('');
+  const [personalFlags,setPersonalFlags]=useState<Record<string,boolean>>({});
+  const [personalAvailable,setPersonalAvailable]=useState(false);
+  const [personalFilter,setPersonalFilter]=useState<'all'|'favorite'|'archived'>('all');
+  const [conversationMenu,setConversationMenu]=useState<any>(null);
+  const [batchMode,setBatchMode]=useState(false);
+  const [batchIds,setBatchIds]=useState<Set<string>>(()=>new Set());
+  const [batchBusy,setBatchBusy]=useState(false);
+  function toggleBatch(id:string){
+    setBatchIds(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else if(next.size<30)next.add(id);return next;});
+  }
+  async function runBatch(action:string){
+    if(batchBusy||!batchIds.size)return;
+    setBatchBusy(true);setError(null);
+    const failures:string[]=[];
+    if((action==='mark_read'||action==='mark_unread')&&batchIds.has(selectedIdRef.current))closeConversation();
+    for(const id of Array.from(batchIds)){
+      try{
+        const mark=action==='mark_read'||action==='mark_unread';
+        const preference=action==='archive'||action==='unarchive'?'archived':action==='mute'||action==='unmute'?'muted':'pinned';
+        const value=['archive','mute','pin'].includes(action);
+        const response=await fetch(mark?'/api/whatsapp/conversations/manage':'/api/whatsapp/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(mark?{conversationId:id,action}:{kind:'conversation',id,preference,value})});
+        const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Falha.');
+        if(mark)setConversations(current=>current.map(row=>row.id===id?{...row,unread_count:result.unreadCount}:row));
+        else setPersonalFlags(current=>({...current,['conversation:'+id+':'+preference]:value}));
+      }catch{failures.push(id);}
+    }
+    setBatchIds(new Set(failures));setBatchMode(Boolean(failures.length));setBatchBusy(false);
+    if(failures.length)setError(failures.length+' conversa(s) não foram atualizadas. Revise e tente novamente.');
+    void load(selectedIdRef.current,true);
+  }
+  const conversationLongPressRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const conversationLongPressConsumed=useRef(false);
+  function personalTarget(item:any){return item?.virtual?{kind:'contact',id:String(item.client_id||item.id).replace(/^client:/,'')}:{kind:'conversation',id:String(item.id)};}
+  function personalKey(item:any,preference:string){const target=personalTarget(item);return target.kind+':'+target.id+':'+preference;}
+  async function updatePersonalFlag(item:any,preference:string){
+    const key=personalKey(item,preference),value=!personalFlags[key];
+    try {
+      const response=await fetch('/api/whatsapp/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...personalTarget(item),preference,value})});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível salvar.');
+      setPersonalFlags(current=>({...current,[key]:value}));
+    }catch(error:any){setError(error.message||'Não foi possível salvar.');}
+    setConversationMenu(null);
+  }
+  useEffect(()=>{
+    let cancelled=false;
+    fetch('/api/whatsapp/preferences',{cache:'no-store'}).then(async response=>{
+      const result=await response.json();if(cancelled||!response.ok||!result.ok)return;
+      const flags:Record<string,boolean>={};for(const item of result.flags||[])flags[item.target_kind+':'+item.target_id+':'+item.preference]=item.value==='true';
+      setPersonalFlags(flags);setPersonalAvailable(true);
+    }).catch(()=>{});
+    return()=>{cancelled=true;if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);};
+  },[currentUserId]);
+
+  useEffect(()=>{
+    let stopped=false,busy=false;
+    async function delayedConfirmations(){
+      if(stopped||busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try{
+        const response=await fetch('/api/whatsapp/confirmed-notices',{method:'POST',cache:'no-store'});
+        const result=await response.json();if(!stopped&&response.ok&&result.ok)for(const notice of result.notices||[])notifyWhatsAppSent({ok:true,externalId:notice.externalId},notice.name);
+      }catch{}finally{busy=false;}
+    }
+    void delayedConfirmations();const timer=window.setInterval(delayedConfirmations,20000);
+    return()=>{stopped=true;window.clearInterval(timer);};
+  },[currentUserId]);
+
+  const [searchMessages, setSearchMessages] = useState(false);
+  const [messageHits,setMessageHits]=useState<any[]>([]);
+  const [messageHitCursor,setMessageHitCursor]=useState<string|null>(null);
+  const [messageHitLoading,setMessageHitLoading]=useState(false);
+  const [messageHitError,setMessageHitError]=useState('');
+  const [initialThreadSearch,setInitialThreadSearch]=useState('');
+  const [waitingFilter,setWaitingFilter]=useState<'all'|'office'|'customer'>('all');
+  const globalSearchRef=useRef('');globalSearchRef.current=searchMessages?query.trim():'';
+
   const [filterOpen, setFilterOpen] = useState(false);
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned' | string>('all');
   const [tagFilter, setTagFilter] = useState('');
@@ -195,6 +273,7 @@ export function WhatsappCentralClient({
   const queryRef = useRef('');
   const loadingRef = useRef(false);
   const refreshQueuedRef = useRef(false);
+  const personalFlagsRef=useRef(personalFlags);personalFlagsRef.current=personalFlags;
   const unreadSnapshotRef = useRef<Map<string, number>>(new Map());
   const unreadSnapshotReadyRef = useRef(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -203,6 +282,7 @@ export function WhatsappCentralClient({
   const [selectedExportIds, setSelectedExportIds] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  useEffect(()=>{setBatchMode(false);setBatchIds(new Set());},[workspaceView,activeTab,searchMessages,query]);
   const [notificationPermission, setNotificationPermission] = useState<'default' | 'granted' | 'denied'>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'denied';
     return Notification.permission;
@@ -210,6 +290,35 @@ export function WhatsappCentralClient({
 
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
   useEffect(() => { queryRef.current = query; }, [query]);
+
+  useEffect(()=>{
+    const term=searchMessages?query.trim():'';
+    setMessageHits([]);setMessageHitCursor(null);setMessageHitError('');setMessageHitLoading(false);
+    if(term.length<2)return;
+    const controller=new AbortController();setMessageHitLoading(true);
+    const timer=window.setTimeout(async()=>{
+      try {
+        const response=await fetch('/api/whatsapp/search?'+new URLSearchParams({q:term}),{cache:'no-store',signal:controller.signal});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||'Falha na pesquisa.');
+        if(!controller.signal.aborted&&globalSearchRef.current===term){setMessageHits(result.matches||[]);setMessageHitCursor(result.nextCursor||null);}
+      }catch(error:any){if(!controller.signal.aborted)setMessageHitError(error.message||'Falha na pesquisa.');}
+      finally{if(!controller.signal.aborted)setMessageHitLoading(false);}
+    },300);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[query,searchMessages]);
+  async function moreMessageHits(){
+    const term=globalSearchRef.current;
+    if(!messageHitCursor||messageHitLoading)return;
+    setMessageHitLoading(true);
+    try {
+      const response=await fetch('/api/whatsapp/search?'+new URLSearchParams({q:term,before:messageHitCursor}),{cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Falha na pesquisa.');
+      if(globalSearchRef.current===term){setMessageHits(current=>[...current,...(result.matches||[]).filter((row:any)=>!current.some(item=>item.id===row.id))]);setMessageHitCursor(result.nextCursor||null);}
+    }catch(error:any){if(globalSearchRef.current===term)setMessageHitError(error.message||'Falha na pesquisa.');}
+    finally{if(globalSearchRef.current===term)setMessageHitLoading(false);}
+  }
 
   const allTargets = useMemo(() => dedupeById([...(conversations || [])]), [conversations]);
 
@@ -291,15 +400,22 @@ export function WhatsappCentralClient({
       if (contactTypeFilter === 'clients' && !isClient) return false;
       if (contactTypeFilter === 'unregistered' && (isOpenLead || isClient)) return false;
     }
+    if(personalAvailable){
+      const archived=Boolean(personalFlags[personalKey(conversation,'archived')]);
+      if(personalFilter==='archived'?!archived:archived)return false;
+      if(personalFilter==='favorite'&&!personalFlags[personalKey(conversation,'favorite')])return false;
+    }
+    if(waitingFilter==='office' &&conversation?.last_message_direction!=='inbound')return false;
+    if(waitingFilter==='customer'&&(conversation?.last_message_direction!=='outbound'||conversation?.last_message_status==='failed'))return false;
     const unreadCount = Number(conversation?.unread_count || 0);
     if (readStatusFilter === 'unread' && unreadCount <= 0) return false;
     if (readStatusFilter === 'read' && unreadCount > 0) return false;
     return true;
-  }, [assigneeFilter, currentUserId, tagFilter, stageFilter, sourceFilter, contactTypeFilter, activeTab, leadStages, readStatusFilter]);
+  }, [assigneeFilter, currentUserId, tagFilter, stageFilter, sourceFilter, contactTypeFilter, activeTab, leadStages, readStatusFilter, waitingFilter, personalFlags, personalFilter, personalAvailable]);
 
   const filteredConversations = useMemo(() => {
-    return departmentConversations.filter((conversation: any) => matchesSearch(conversation, query) && matchesOperationalFilters(conversation));
-  }, [departmentConversations, query, matchesOperationalFilters]);
+    return departmentConversations.filter((conversation: any) => matchesSearch(conversation, query) && matchesOperationalFilters(conversation)).sort((a:any,b:any)=>Number(Boolean(personalFlags[personalKey(b,'pinned')]))-Number(Boolean(personalFlags[personalKey(a,'pinned')])));
+  }, [departmentConversations, query, matchesOperationalFilters, personalFlags]);
 
   const filteredLeads = useMemo(() => {
     const outcomeByStage = new Map((leadStages || []).map((stage: any) => [String(stage.stage_key), String(stage.outcome || 'open')]));
@@ -321,7 +437,7 @@ export function WhatsappCentralClient({
   const leadSingular = String(preferences?.lead_label_singular || 'Lead');
   const leadPlural = String(preferences?.lead_label_plural || 'Leads');
   const leadFiltersVisible = activeTab === 'leads' || (activeTab === 'conversas' && contactTypeFilter === 'leads');
-  const activeFilterCount = (assigneeFilter !== 'all' ? 1 : 0) + (tagFilter ? 1 : 0) + (leadFiltersVisible && stageFilter ? 1 : 0) + (leadFiltersVisible && sourceFilter ? 1 : 0) + (activeTab === 'conversas' && contactTypeFilter !== 'all' ? 1 : 0) + (readStatusFilter !== 'all' ? 1 : 0);
+  const activeFilterCount = (assigneeFilter !== 'all' ? 1 : 0) + (tagFilter ? 1 : 0) + (leadFiltersVisible && stageFilter ? 1 : 0) + (leadFiltersVisible && sourceFilter ? 1 : 0) + (activeTab === 'conversas' && contactTypeFilter !== 'all' ? 1 : 0) + (readStatusFilter !== 'all' ? 1 : 0)+(waitingFilter!=='all'?1:0)+(personalFilter!=='all'?1:0);
 
   function clearOperationalFilters() {
     setAssigneeFilter('all');
@@ -329,7 +445,7 @@ export function WhatsappCentralClient({
     setStageFilter('');
     setSourceFilter('');
     setContactTypeFilter('all');
-    setReadStatusFilter('all');
+    setReadStatusFilter('all');setWaitingFilter('all');setPersonalFilter('all');
   }
 
   function toggleExportConversation(id: string) {
@@ -407,7 +523,7 @@ export function WhatsappCentralClient({
           const id = String(item?.id || '');
           const before = unreadSnapshotRef.current.get(id) || 0;
           const after = Number(item?.unread_count || 0);
-          if (id && after > before && id !== selectedIdRef.current && item?.last_message_direction === 'inbound') {
+          if (id && after > before && id !== selectedIdRef.current && !personalFlagsRef.current[personalKey(item,'muted')] && item?.last_message_direction === 'inbound') {
             const title = titleFor(item);
             const department = item?.department === 'financeiro_juridico' ? 'Financeiro/Jurídico' : 'Atendimento';
             try { new Notification(`${department} · ${title}`, { body: messagePreview(item), tag: `advos-whatsapp-${id}` }); } catch {}
@@ -575,11 +691,23 @@ export function WhatsappCentralClient({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [closeConversation]);
 
-  function selectConversation(item: any, kind?: WhatsappTab) {
+  async function markConversationRead(item:any){
+    const unread=Number(item.unread_count||0)>0;
+    if(selectedIdRef.current===String(item.id))closeConversation();
+    try{
+      const response=await fetch('/api/whatsapp/conversations/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId:item.id,action:unread?'mark_read':'mark_unread'})});
+      const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível atualizar.');
+      setConversations(current=>current.map(row=>row.id===item.id?{...row,unread_count:result.unreadCount}:row));
+      void load(selectedIdRef.current,true);
+    }catch(error:any){setError(error.message||'Não foi possível atualizar.');}
+    setConversationMenu(null);
+  }
+  function selectConversation(item: any, kind?: WhatsappTab, threadSearch = '') {
     const id = String(item?.id || '');
     if (!id) return;
     selectedIdRef.current = id;
-    setSelectedId(id);
+    setSelectedId(id);setInitialThreadSearch(threadSearch);
+    if(threadSearch&&!allTargets.some(target=>target.id===id))setConversations(current=>dedupeById([item,...current]));
     const nextDepartment: WhatsappDepartment = item?.contact || item?.virtual ? 'atendimento' : item?.department === 'financeiro_juridico' ? 'financeiro_juridico' : 'atendimento';
     const nextWorkspace: WhatsappWorkspaceView = item?.closed_at ? 'encerrados' : nextDepartment;
     setActiveDepartment(nextDepartment);
@@ -659,9 +787,16 @@ export function WhatsappCentralClient({
       <button
         type="button"
         key={`${kind}-${item.id}`}
-        onClick={() => selectConversation(item, kind)}
-        className={`whatsapp-list-item flex w-full items-center gap-2 border-b border-[#eef1ef] px-2.5 py-2 text-left transition hover:bg-[#f5f6f6] ${active ? 'bg-[#e7f3ef]' : 'bg-white'}`}
+        onClick={() => {if(conversationLongPressConsumed.current){conversationLongPressConsumed.current=false;return;}if(batchMode){if(!batchBusy&&!item.virtual&&!isContact)toggleBatch(String(item.id));return;}selectConversation(item,kind);}}
+        aria-pressed={batchMode?batchIds.has(String(item.id)):undefined}
+        onContextMenu={event=>{if(personalAvailable){event.preventDefault();setConversationMenu(item);}}}
+        onTouchStart={()=>{if(!personalAvailable)return;conversationLongPressConsumed.current=false;conversationLongPressRef.current=setTimeout(()=>{conversationLongPressConsumed.current=true;setConversationMenu(item);},520);}}
+        onTouchEnd={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
+        onTouchMove={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
+        onTouchCancel={()=>{if(conversationLongPressRef.current)clearTimeout(conversationLongPressRef.current);}}
+        className={`whatsapp-list-item flex w-full items-center gap-2 border-b border-[#eef1ef] px-2.5 py-2 text-left transition hover:bg-[#f5f6f6] ${(batchMode?batchIds.has(String(item.id)):active) ? 'bg-[#e7f3ef]' : 'bg-white'}`}
       >
+        {batchMode&&!isContact&&<span aria-hidden="true" className={'grid h-4 w-4 shrink-0 place-items-center rounded border '+(batchIds.has(String(item.id))?'border-[#075e54] bg-[#075e54] text-white':'border-slate-300 bg-white')}>{batchIds.has(String(item.id))&&<Check size={12}/>}</span>}
         {item?.client_id || item?.clients?.id ? (
           <ClientAvatar
             clientId={item?.client_id || item?.clients?.id}
@@ -680,17 +815,18 @@ export function WhatsappCentralClient({
           {isContact ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <b className="truncate text-[11px] text-slate-950">{title}</b>
+                <b className="truncate text-[11px] text-slate-950">{title}{personalFlags[personalKey(item,'favorite')]?' ★':''}</b>
                 <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[8px] font-black uppercase text-emerald-700">contato</span>
               </div>
               <p className="mt-0.5 truncate text-[10px] font-bold text-slate-500">{item.phone}</p>
-              <p className="mt-0.5 truncate text-[9px] text-emerald-700">{item.has_conversation ? 'Abrir conversa existente' : 'Contato cadastrado. Clique para iniciar.'}</p>
+
             </>
           ) : (
             <>
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-1">
                   <b className="min-w-0 flex-1 truncate text-[11px] text-slate-950">{title}</b>
+                  {personalFlags[personalKey(item,'pinned')]&&<span title="Conversa fixada">📌</span>}{personalFlags[personalKey(item,'favorite')]&&<span title="Favorita">★</span>}{personalFlags[personalKey(item,'muted')]&&<BellOff size={11} className="shrink-0 text-slate-400"/>}
                   {item?.closed_at && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[7px] font-black uppercase text-slate-600">{item?.closed_from_department === 'financeiro_juridico' ? 'Jur./Fin.' : 'Atendimento'}</span>}
                   {isLead && !item?.closed_at && <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[7px] font-black uppercase text-amber-700">{leadStageLabel(item?.lead?.stage, leadStages)}</span>}
                   {isLead && item?.lead?.source_platform === 'meta' && <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[7px] font-black uppercase text-blue-700">Meta Ads</span>}
@@ -717,7 +853,7 @@ export function WhatsappCentralClient({
               </div>
               <div className="whatsapp-list-meta mt-1 flex min-w-0 items-center gap-1 text-[8px] font-bold text-slate-400">
                 <UserCheck size={9} className="shrink-0" />
-                <span className={`truncate ${item?.assigned_user?.full_name ? 'text-slate-500' : 'text-amber-600'}`}>{item?.assigned_user?.full_name || 'Sem responsável'}</span>
+                <span className={`truncate ${item?.assigned_user?.full_name ? 'text-slate-500' : 'text-amber-600'}`}>{item?.assigned_user?.full_name ? (item.assigned_to&&String(item.assigned_to)!==currentUserId?'Responsável: ':'')+item.assigned_user.full_name : 'Sem responsável'}</span>
               </div>
               {isLead && item?.lead?.qualified_automatically && (
                 <div className="whatsapp-list-meta mt-1 flex min-w-0 items-center gap-1 text-[8px] font-black text-emerald-700">
@@ -739,6 +875,10 @@ export function WhatsappCentralClient({
   }
 
   function renderList() {
+    if(searchMessages) {
+      if(query.trim().length<2)return <p className="p-3 text-xs text-slate-500">Digite pelo menos 2 caracteres.</p>;
+      return <>{messageHitError&&<p className="p-3 text-xs text-red-700">{messageHitError}</p>}{messageHits.map(hit=><button type="button" key={hit.id} className="block w-full border-b border-slate-100 bg-white p-2.5 text-left hover:bg-slate-50" onClick={()=>selectConversation(hit.conversation,'conversas',query.trim())}><div className="flex items-center justify-between gap-2"><b className="truncate text-xs">{titleFor(hit.conversation)}</b><span className="shrink-0 text-[9px] text-slate-500">{conversationListTime(hit.created_at)}</span></div><p className="mt-1 line-clamp-2 break-words text-[11px] text-slate-600">{hit.body}</p></button>)}{!messageHitLoading&&!messageHits.length&&!messageHitError&&<p className="p-3 text-xs text-slate-500">Nenhuma mensagem encontrada.</p>}{messageHitLoading&&<p className="p-3 text-xs text-slate-500">Pesquisando…</p>}{messageHitCursor&&!messageHitLoading&&<button type="button" className="w-full p-2 text-xs font-semibold text-[#075e54]" onClick={()=>void moreMessageHits()}>Mais resultados</button>}</>;
+    }
     if (isSearching) {
       const result = activeTab === 'leads' ? filteredLeads : activeTab === 'contatos' ? filteredContacts : filteredConversations;
       if (!result.length) return <p className="p-3 text-xs font-bold text-slate-500">Nenhum resultado encontrado neste setor.</p>;
@@ -799,7 +939,8 @@ export function WhatsappCentralClient({
       <section className={`whatsapp-panel whatsapp-conversation-list flex min-h-0 flex-col overflow-hidden rounded-[18px] border border-[#d6ddd6] bg-white shadow-sm ${mobileListOpen ? 'is-list-open' : ''}`}>
         <div className="shrink-0 border-b border-[#d6ddd6] bg-[#f0f2f5] p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-black text-slate-950">Conversas</h2></div>
+            {personalAvailable&&activeTab!=='contatos'&&!searchMessages&&<button type="button" aria-label={batchMode?'Sair da seleção':'Selecionar conversas'} title={batchMode?'Sair da seleção':'Selecionar conversas'} disabled={batchBusy} onClick={()=>{setBatchMode(value=>!value);setBatchIds(new Set());}} className={'grid h-8 w-8 shrink-0 place-items-center rounded-lg border '+(batchMode?'border-[#075e54] bg-[#e7f3ef] text-[#075e54]':'border-[#d6ddd6] bg-white text-slate-600')}><CheckSquare size={14}/></button>}
             <button
               type="button"
               title="Atualizar agora"
@@ -838,11 +979,12 @@ export function WhatsappCentralClient({
                   className="input field-with-icon__input rounded-[20px] border-transparent bg-white text-[11px] shadow-sm"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder={workspaceView === 'encerrados' ? 'Pesquisar conversa encerrada ou tag' : activeTab === 'leads' ? `Pesquisar ${leadSingular.toLowerCase()} ou tag` : 'Pesquisar conversa, contato ou tag'}
+                  placeholder={searchMessages?'Pesquisar em todas as mensagens':workspaceView === 'encerrados' ? 'Pesquisar conversa encerrada ou tag' : activeTab === 'leads' ? `Pesquisar ${leadSingular.toLowerCase()} ou tag` : 'Pesquisar conversa, contato ou tag'}
                   aria-label="Pesquisar no WhatsApp"
                 />
               </div>
-              {activeTab !== 'contatos' && (
+              <button type="button" aria-pressed={searchMessages} aria-label="Pesquisar todas as mensagens" title="Pesquisar todas as mensagens" onClick={()=>setSearchMessages(value=>!value)} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${searchMessages?'border-[#075e54] bg-[#e7f3ef] text-[#075e54]':'border-transparent bg-white text-slate-500'}`}><MessageCircle size={14}/></button>
+              {activeTab !== 'contatos' && !searchMessages && (
                 <button type="button" onClick={() => setFilterOpen((value) => !value)} className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border shadow-sm ${filterOpen || activeFilterCount ? 'border-[#075e54] bg-[#e7f3ef] text-[#075e54]' : 'border-transparent bg-white text-slate-500'}`} title="Filtrar conversas" aria-label="Filtrar conversas">
                   <Filter size={13} />
                   {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#075e54] px-1 text-[8px] font-black text-white">{activeFilterCount}</span>}
@@ -850,10 +992,13 @@ export function WhatsappCentralClient({
               )}
             </div>
 
-            {activeTab !== 'contatos' && (
+            {activeTab !== 'contatos' && !searchMessages && (
               <div className="whatsapp-quick-filters mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+                {personalAvailable&&<><button type="button" className={`whatsapp-filter-chip ${personalFilter==='favorite'?'is-active':''}`} onClick={()=>setPersonalFilter(value=>value==='favorite'?'all':'favorite')}>Favoritas</button><button type="button" className={`whatsapp-filter-chip ${personalFilter==='archived'?'is-active':''}`} onClick={()=>setPersonalFilter(value=>value==='archived'?'all':'archived')}>Arquivadas</button></>}
                 <button type="button" className={`whatsapp-filter-chip ${readStatusFilter === 'unread' ? 'is-active' : ''}`} onClick={() => setReadStatusFilter(readStatusFilter === 'unread' ? 'all' : 'unread')}>Não lidas</button>
-                <button type="button" className={`whatsapp-filter-chip ${assigneeFilter === 'mine' ? 'is-active' : ''}`} onClick={() => setAssigneeFilter(assigneeFilter === 'mine' ? 'all' : 'mine')}>Minhas</button>
+                <button type="button" title="Última mensagem recebida" className={`whatsapp-filter-chip ${waitingFilter==='office'?'is-active':''}`} onClick={()=>setWaitingFilter(waitingFilter==='office'?'all':'office')}>Aguardando escritório</button>
+                <button type="button" title="Última mensagem enviada" className={`whatsapp-filter-chip ${waitingFilter==='customer'?'is-active':''}`} onClick={()=>setWaitingFilter(waitingFilter==='customer'?'all':'customer')}>Aguardando cliente</button>
+                <button type="button" className={`whatsapp-filter-chip ${assigneeFilter === 'mine'  ? 'is-active' : ''}`} onClick={() => setAssigneeFilter(assigneeFilter === 'mine' ? 'all' : 'mine')}>Minhas</button>
                 {activeTab === 'conversas' && <button type="button" className={`whatsapp-filter-chip ${contactTypeFilter === 'leads' ? 'is-active' : ''}`} onClick={() => setContactTypeFilter(contactTypeFilter === 'leads' ? 'all' : 'leads')}>Leads</button>}
                 {activeTab === 'conversas' && <button type="button" className={`whatsapp-filter-chip ${contactTypeFilter === 'clients' ? 'is-active' : ''}`} onClick={() => setContactTypeFilter(contactTypeFilter === 'clients' ? 'all' : 'clients')}>Clientes</button>}
                 <button type="button" className={`whatsapp-filter-chip ${assigneeFilter === 'unassigned' ? 'is-active' : ''}`} onClick={() => setAssigneeFilter(assigneeFilter === 'unassigned' ? 'all' : 'unassigned')}>Sem responsável</button>
@@ -881,6 +1026,11 @@ export function WhatsappCentralClient({
           </div>
         </div>
 
+        {conversationMenu&&<div className="absolute inset-0 z-50 flex items-center justify-center bg-black/20 p-3" onClick={()=>setConversationMenu(null)}><div role="dialog" aria-label="Ações da conversa" className="max-w-full w-64 rounded-xl border bg-white p-2 shadow-xl" onClick={event=>event.stopPropagation()}><div className="flex items-center justify-between px-2 py-1"><b className="truncate text-xs">{titleFor(conversationMenu)}</b><button type="button" aria-label="Fechar ações" onClick={()=>setConversationMenu(null)}><X size={14}/></button></div>{[['favorite','Favoritar','Remover favorito'],...(conversationMenu.virtual?[]:[['pinned','Fixar conversa','Desafixar conversa'],['archived','Arquivar para mim','Desarquivar'],['muted','Silenciar para mim','Ativar notificações']])].map(([flag,off,on])=><button type="button" key={flag} className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void updatePersonalFlag(conversationMenu,flag)}>{personalFlags[personalKey(conversationMenu,flag)]?on:off}</button>)}{!conversationMenu.virtual&&<button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100" onClick={()=>void markConversationRead(conversationMenu)}>{Number(conversationMenu.unread_count||0)>0?'Marcar como lida':'Marcar como não lida'}</button>}</div></div>}
+        {batchMode&&<div className="shrink-0 border-b border-slate-200 bg-white p-2 text-xs">
+          <div className="mb-1 flex items-center justify-between"><b>{batchIds.size}/30 selecionadas</b><button type="button" disabled={batchBusy} onClick={()=>{setBatchIds(new Set());setBatchMode(false);}} className="rounded p-1" aria-label="Cancelar seleção"><X size={14}/></button></div>
+          <div className="flex flex-wrap gap-1">{[['mark_read','Lidas'],['mark_unread','Não lidas'],[personalFilter==='archived'?'unarchive':'archive',personalFilter==='archived'?'Desarquivar':'Arquivar'],['mute','Silenciar'],['unmute','Reativar'],['pin','Fixar'],['unpin','Desafixar']].map(([action,label])=><button type="button" key={action} disabled={batchBusy||!batchIds.size} className="rounded bg-slate-100 px-2 py-1.5 disabled:opacity-40" onClick={()=>void runBatch(action)}>{label}</button>)}</div>
+        </div>}
         <div className="whatsapp-list-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           {renderList()}
         </div>
@@ -892,7 +1042,7 @@ export function WhatsappCentralClient({
 
       {selected ? (
         <div key={String(selected?.id || selectedId)} className={`whatsapp-thread-pane h-full min-w-0 ${mobileListOpen ? '' : 'is-thread-open'}`}>
-          <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter((template: any) => template.active !== false)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
+          <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter((template: any) => template.active !== false)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialSearch={initialThreadSearch} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
         </div>
       ) : (
         <section className="whatsapp-empty-thread whatsapp-panel hidden min-h-[320px] rounded-[16px] border border-[#e8dfcf] bg-white p-8 text-sm font-bold text-slate-500 shadow-sm md:block">
@@ -907,3 +1057,4 @@ export function WhatsappCentralClient({
     </div>
   );
 }
+

@@ -3,7 +3,7 @@ import { publicErrorMessage, readJsonBody } from '@/lib/security';
 import { getCurrentProfile, isAdminRole } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
-import { attachConversationMediaToClientFolder } from '@/lib/whatsappCRM';
+import { attachConversationMediaToClientFolder, attachWhatsappMediaToClientFolder } from '@/lib/whatsappCRM';
 import { recordWhatsappEvent } from '@/lib/whatsappOperations';
 import { LOSS_REASON_LABELS } from '@/lib/marketingDashboard';
 
@@ -108,6 +108,29 @@ export async function POST(req: Request) {
     if (!conversationId) return NextResponse.json({ ok: false, error: 'Conversa inválida.' }, { status: 400 });
 
     const conversation = await loadConversation(admin, profile.law_firm_id, conversationId);
+
+    if(action==='save_message_file'){
+      if(!conversation.client_id)throw new Error('Vincule a conversa ao cliente antes de salvar.');
+      const messageId=text(body?.messageId,80);
+      const {data:message,error}=await admin.from('whatsapp_messages').select('*').eq('law_firm_id',profile.law_firm_id).eq('conversation_id',conversationId).eq('id',messageId).is('deleted_at',null).maybeSingle();
+      if(error||!message?.storage_path)throw new Error('Arquivo armazenado indisponível.');
+      const {data:hidden,error:hideError}=await admin.from('whatsapp_message_user_hides').select('message_id').eq('law_firm_id',profile.law_firm_id).eq('auth_user_id',session.user.id).eq('message_id',messageId).maybeSingle();
+      if(hideError||hidden)throw new Error('Mensagem indisponível.');
+      if(message.client_id&&message.client_id!==conversation.client_id)throw new Error('O arquivo pertence a outro cliente.');
+      const {data:client,error:clientError}=await admin.from('clients').select('id').eq('law_firm_id',profile.law_firm_id).eq('id',conversation.client_id).maybeSingle();
+      if(clientError||!client)throw new Error('Cliente indisponível.');
+      const document=await attachWhatsappMediaToClientFolder(admin,{lawFirmId:profile.law_firm_id,clientId:client.id,message,manual:true});
+      if(!document?.id)throw new Error('Não foi possível salvar o documento.');
+      await recordWhatsappEvent(admin,{lawFirmId:profile.law_firm_id,conversationId,actorId:session.user.id,eventType:'media_saved',description:'Arquivo do WhatsApp salvo na pasta do cliente.',metadata:{message_id:messageId,document_id:document.id}});
+      return NextResponse.json({ok:true,documentId:document.id});
+    }
+    if(action==='mark_read'||action==='mark_unread'){
+      const previous=Number(conversation.unread_count||0),count=action==='mark_read'?0:Math.max(1,previous);
+      const {data:updated,error}=await admin.from('whatsapp_conversations').update({unread_count:count,updated_at:new Date().toISOString()}).eq('law_firm_id',profile.law_firm_id).eq('id',conversationId).eq('unread_count',previous).select('id').maybeSingle();
+      if(error||!updated)throw new Error('A conversa foi atualizada, tente novamente.');
+      await recordWhatsappEvent(admin,{lawFirmId:profile.law_firm_id,conversationId,actorId:session.user.id,eventType:action,description:action==='mark_read'?'Conversa marcada como lida.':'Conversa marcada como não lida.'});
+      return NextResponse.json({ok:true,unreadCount:count});
+    }
 
     if (action === 'set_assignee') {
       if (conversation?.virtual) return NextResponse.json({ ok: false, error: 'Inicie uma conversa real antes de definir responsável.' }, { status: 400 });
@@ -381,3 +404,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Não foi possível atualizar a conversa.') }, { status: 400 });
   }
 }
+

@@ -1,3 +1,4 @@
+import { loadWhatsappHistory } from '@/lib/whatsappHistory';
 export const dynamic = 'force-dynamic';
 
 import Link from 'next/link';
@@ -5,7 +6,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { WhatsappCentralClient } from '@/components/WhatsappCentralClient';
 import { getCurrentProfile, isAdminRole } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
-import { buildClientContacts, clientIdFromVirtualConversationId, enrichMessagesWithSenderProfiles, isVirtualConversationId, loadVisibleConversations, virtualConversationId } from '@/lib/whatsappConversations';
+import { buildClientContacts, clientIdFromVirtualConversationId, isVirtualConversationId, loadVisibleConversations, virtualConversationId } from '@/lib/whatsappConversations';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
 import { DEFAULT_MESSAGE_TEMPLATES } from '@/lib/messageTemplates';
 import { loadWhatsappSettings } from '@/lib/whatsappSettings';
@@ -113,28 +114,8 @@ export default async function WhatsAppCentral({ searchParams }: { searchParams?:
         ? 'financeiro_juridico'
         : 'atendimento';
 
-  const { data: rawMessages } = selected && !selected.virtual
-    ? await admin
-        .from('whatsapp_messages')
-        .select('*')
-        .eq('law_firm_id', profile.law_firm_id)
-        .eq('conversation_id', selected.id)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: true })
-    : { data: [] as any[] };
-  const initialMessageIds = (rawMessages || []).map((row: any) => row.id).filter(Boolean);
-  const { data: initialHiddenRows } = initialMessageIds.length
-    ? await admin
-        .from('whatsapp_message_user_hides')
-        .select('message_id')
-        .eq('law_firm_id', profile.law_firm_id)
-        .eq('auth_user_id', session.user.id)
-        .in('message_id', initialMessageIds)
-    : { data: [] as any[] };
-  const initialHiddenIds = new Set((initialHiddenRows || []).map((row: any) => String(row.message_id)));
-  const visibleRawMessages = (rawMessages || []).filter((row: any) => !initialHiddenIds.has(String(row.id)));
   const messages = selected && !selected.virtual
-    ? await enrichMessagesWithSenderProfiles(admin, profile.law_firm_id, visibleRawMessages)
+    ? (await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, selected.id)).messages
     : [];
 
   const active = Boolean(integration?.enabled && integration?.token_last4 && integration?.raw_settings?.phone_number_id);
@@ -186,3 +167,4 @@ export default async function WhatsAppCentral({ searchParams }: { searchParams?:
     </div>
   );
 }
+

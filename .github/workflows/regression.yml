@@ -22,3 +22,28 @@ jobs:
       - run: python3 -m pip install playwright==1.62.0
       - run: python3 -m playwright install --with-deps chromium
       - run: bash scripts/run-browser-regression.sh
+
+  whatsapp_schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: whatsapp_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d whatsapp_fixture"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Testar migrações WhatsApp em banco descartável
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d whatsapp_fixture -v ON_ERROR_STOP=1 -f scripts/test-whatsapp-migrations.sql

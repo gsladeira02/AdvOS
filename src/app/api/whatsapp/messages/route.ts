@@ -3,6 +3,7 @@ import { publicErrorMessage } from '@/lib/security';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { clientIdFromVirtualConversationId, enrichMessagesWithSenderProfiles, isVirtualConversationId, virtualConversationId } from '@/lib/whatsappConversations';
+import { loadWhatsappHistory } from '@/lib/whatsappHistory';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
@@ -79,39 +80,26 @@ export async function GET(req: Request) {
       }, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate' } });
     }
 
-    const { data: messages, error } = await admin
-      .from('whatsapp_messages')
-      .select('*')
-      .eq('law_firm_id', profile.law_firm_id)
-      .eq('conversation_id', conversation.id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true });
+    const cursor = String(url.searchParams.get('before') || '');
+    const search = String(url.searchParams.get('q') || '').trim().slice(0, 300);
+    const gallery = String(url.searchParams.get('gallery')||'');
+    const page = await loadWhatsappHistory(admin, profile.law_firm_id, session.user.id, conversation.id, cursor, search, gallery);
+    // Revalidate loaded IDs explicitly, including older pages, after a delete.
+    const knownIds = String(url.searchParams.get('known') || '').split(',').filter(id => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 150);
+    const excludedMessageIds = new Set(page.excludedMessageIds);
+    let knownMessages: any[] = [];
+    if (knownIds.length) {
+      const { data: known, error: knownError } = await admin.from('whatsapp_messages').select('*')
+        .eq('law_firm_id', profile.law_firm_id).eq('conversation_id', conversation.id).in('id', knownIds);
+      const { data: hidden, error: hiddenError } = await admin.from('whatsapp_message_user_hides').select('message_id')
+        .eq('law_firm_id', profile.law_firm_id).eq('auth_user_id', session.user.id).in('message_id', knownIds);
+      if (knownError || hiddenError) throw knownError || hiddenError;
+      for (const row of known || []) if (row.deleted_at) excludedMessageIds.add(String(row.id));
+      for (const row of hidden || []) excludedMessageIds.add(String(row.message_id));
+      knownMessages = await enrichMessagesWithSenderProfiles(admin, profile.law_firm_id, (known||[]).filter((row:any)=>!excludedMessageIds.has(String(row.id))));
+    }
 
-    if (error) throw new Error(error.message);
-
-    const messageIds = (messages || []).map((row: any) => row.id).filter(Boolean);
-    const { data: hiddenRows } = messageIds.length
-      ? await admin
-          .from('whatsapp_message_user_hides')
-          .select('message_id')
-          .eq('law_firm_id', profile.law_firm_id)
-          .eq('auth_user_id', session.user.id)
-          .in('message_id', messageIds)
-      : { data: [] as any[] };
-    const hiddenIds = new Set((hiddenRows || []).map((row: any) => String(row.message_id)));
-    const visibleMessages = (messages || []).filter((row: any) => !hiddenIds.has(String(row.id)));
-    const { data: deletedRows } = await admin
-      .from('whatsapp_messages')
-      .select('id')
-      .eq('law_firm_id', profile.law_firm_id)
-      .eq('conversation_id', conversation.id)
-      .not('deleted_at', 'is', null);
-    const excludedMessageIds = Array.from(new Set([
-      ...Array.from(hiddenIds),
-      ...(deletedRows || []).map((row: any) => String(row.id)),
-    ]));
-
-    if (Number(conversation.unread_count || 0) > 0) {
+    if (!cursor && !search && !gallery && Number(conversation.unread_count || 0) > 0) {
       await admin
         .from('whatsapp_conversations')
         .update({ unread_count: 0, updated_at: new Date().toISOString() })
@@ -123,11 +111,13 @@ export async function GET(req: Request) {
       ok: true,
       conversationId: conversation.id,
       conversation,
-      messages: await enrichMessagesWithSenderProfiles(admin, profile.law_firm_id, visibleMessages),
-      excludedMessageIds,
+      messages: [...page.messages, ...knownMessages.filter(row=>!page.messages.some((m:any)=>m.id===row.id))],
+      nextCursor: page.nextCursor,
+      excludedMessageIds: Array.from(excludedMessageIds),
       fetchedAt: new Date().toISOString(),
     }, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate' } });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Erro ao carregar mensagens.') }, { status: 400 });
   }
 }
+
