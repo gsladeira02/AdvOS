@@ -6,10 +6,11 @@ import {
   Activity, AppWindow, ArrowDownRight, BarChart3, Bell, CalendarDays, CheckSquare,
   ChevronDown, CircleHelp, Clock3, Command, FileBarChart, FolderKanban, Grip,
   Home, LayoutDashboard, Maximize2, MessageCircle, Minus, Plug, Scale, Search,
-  Settings, ShieldCheck, UploadCloud, UserRound, Users, Wallet, X,
+  Settings, ShieldCheck, UploadCloud, UserRound, Users, Volume2, VolumeX, Wallet, X,
 } from 'lucide-react';
 import { fitBounds, resizeBounds, restoreDock, moveFavorite, brasiliaClock } from '@/lib/desktopState';
 import { addNotice, isDesktopNotice, NOTICE_EVENT, type DesktopNotice } from '@/lib/desktopNotifications';
+import { useWhatsappIncomingSound } from '@/components/useWhatsappIncomingSound';
 import { LogoutButton } from '@/components/LogoutButton';
 
 type AppDef = { id:string; name:string; href:string; icon:any; color:string; category:string };
@@ -91,6 +92,7 @@ async function savePersistentWallpaper(value:string){
 export function AppShellClient({children,userName,firmName,isAdmin}:{children:React.ReactNode;userName:string;firmName:string;isAdmin:boolean}) {
   const pathname=usePathname();
   const [windowMode,setWindowMode]=useState<boolean|null>(null);
+  const whatsappSound=useWhatsappIncomingSound(windowMode===false);
   const [windows,setWindows]=useState<WindowState[]>([]);
   const [active,setActive]=useState('');
   const zCounter=useRef(10);
@@ -328,7 +330,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
 
 
     {toast&&<div className={'os-toast '+toast.kind} role={toast.kind==='error'?'alert':'status'}><Bell size={16}/><span>{toast.text}</span><button aria-label="Dispensar" onClick={()=>setToast(null)}><X size={15}/></button></div>}
-    {notificationsOpen&&<div className="os-popover os-notifications"><div className="os-popover-head"><b>Notificações</b><button aria-label="Fechar notificações" onClick={()=>setNotificationsOpen(false)}><X size={15}/></button></div>{whatsappUnread>0&&<button className="os-notice-row" onClick={()=>{openApp('whatsapp');setNotificationsOpen(false)}}>{whatsappUnread} mensagens não lidas no WhatsApp</button>}{notices.map(n=><div key={n.id} className={'os-notice-row '+n.kind}>{n.text}<small>{brasiliaClock(new Date(n.at))}</small></div>)}{!notices.length&&!whatsappUnread&&<div className="os-empty-notifications"><Bell size={22}/><span>Nenhuma notificação</span></div>}{notices.length>0&&<button className="os-clear-notices" onClick={()=>{setNotices([]);setUnseen(0)}}>Limpar</button>}</div>}
+    {notificationsOpen&&<div className="os-popover os-notifications"><div className="os-popover-head"><b>Notificações</b><button aria-label="Fechar notificações" onClick={()=>setNotificationsOpen(false)}><X size={15}/></button></div><button type="button" className="os-notice-row" aria-pressed={whatsappSound.enabled} onClick={whatsappSound.toggle} title={whatsappSound.enabled?'Silenciar som do WhatsApp':'Ativar som do WhatsApp'}><span className="flex items-center gap-2">{whatsappSound.enabled?<Volume2 size={15}/>:<VolumeX size={15}/>} Som do WhatsApp</span><small>{whatsappSound.enabled?'Ativo':'Silenciado'}</small></button>{whatsappUnread>0&&<button className="os-notice-row" onClick={()=>{openApp('whatsapp');setNotificationsOpen(false)}}>{whatsappUnread} mensagens não lidas no WhatsApp</button>}{notices.map(n=><div key={n.id} className={'os-notice-row '+n.kind}>{n.text}<small>{brasiliaClock(new Date(n.at))}</small></div>)}{!notices.length&&!whatsappUnread&&<div className="os-empty-notifications"><Bell size={22}/><span>Nenhuma notificação</span></div>}{notices.length>0&&<button className="os-clear-notices" onClick={()=>{setNotices([]);setUnseen(0)}}>Limpar</button>}</div>}
 
     {userMenuOpen&&<div className="os-popover os-user-menu"><b>{userName}</b><span>{firmName}</span><button onClick={()=>{setUserMenuOpen(false);openApp('configuracoes')}}><Settings size={14}/> Configurações</button><div className="os-wallpaper-picker"><small>Papel de parede</small><div><button onClick={()=>{setWallpaper('aurora');setWallpaperImage('')}} aria-label="Aurora" className={wallpaper==='aurora'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('midnight');setWallpaperImage('')}} aria-label="Noturno" className={wallpaper==='midnight'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('sand');setWallpaperImage('')}} aria-label="Areia" className={wallpaper==='sand'&&!wallpaperImage?'selected':''}/></div><label className="os-wallpaper-upload"><span>Escolher imagem…</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('Escolha uma imagem de até 5 MB.');e.currentTarget.value='';return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result==='string'){const image=new Image();image.onload=()=>{const scale=Math.min(1,1920/image.naturalWidth,1200/image.naturalHeight);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const context=canvas.getContext('2d');if(!context){alert('Não foi possível processar a imagem.');return;}context.drawImage(image,0,0,canvas.width,canvas.height);setWallpaperImage(canvas.toDataURL('image/jpeg',.82));setWallpaper('custom')};image.onerror=()=>alert('Não foi possível carregar a imagem selecionada.');image.src=reader.result}};reader.readAsDataURL(file);e.currentTarget.value=''}}/></label></div><LogoutButton/></div>}
     <footer className="os-statusline"><span><span className="os-status-dot"/> ADV-OS Desktop</span><span>{firmName}</span></footer>

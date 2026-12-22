@@ -33,6 +33,11 @@ with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
  page=context.new_page()
+ page.add_init_script("""(() => {
+   window.__whatsappChimeNotes=0;
+   const create=AudioContext.prototype.createOscillator;
+   AudioContext.prototype.createOscillator=function(){window.__whatsappChimeNotes++;return create.apply(this,arguments)};
+ })()""")
  page.set_default_timeout(15000)
  errors=[]
  page.on('pageerror',lambda error:(errors.append(str(error)),print('PAGE ERROR:',error,flush=True)))
@@ -44,6 +49,8 @@ with sync_playwright() as p:
   route.fulfill(status=302,headers={'Location':origin+path+'?advos-window=1'})
  page.route(re.compile(r'^http://127\.0\.0\.1:3112/app/'),mock_app)
  page.route('**/api/whatsapp/confirmed-notices',lambda route:route.fulfill(json={'ok':True,'notices':[]}))
+ incoming=[{'id':'old-inbound','muted':False}]
+ page.route('**/api/whatsapp/incoming-notices',lambda route:route.fulfill(json={'ok':True,'scope':'fixture-user:fixture-firm','events':incoming}))
  page.route('**/api/whatsapp/dashboard',lambda route:route.fulfill(json={'ok':True,'dashboard':{'conversations':{'unreadMessages':3}}}))
  conversations=[{'id':f'0a000000-0000-4000-8000-{i:012d}','phone':f'550000000{i:02d}','department':'atendimento','last_message_at':'2026-12-18T11:00:00Z','last_message_body':'Mensagem de teste','last_message_direction':'inbound','unread_count':0} for i in range(25)]
  def synthetic_messages(target):
@@ -119,6 +126,35 @@ with sync_playwright() as p:
  page.locator('.os-dock-item[title="Dashboard"]').click()
  frame=page.frame_locator('iframe[title="Dashboard"]')
  expect(frame.get_by_label('Rascunho')).to_be_visible()
+ # Incoming audio works at desktop level, with WhatsApp closed, and does not replay old/muted messages.
+ assert page.evaluate('window.__whatsappChimeNotes')==0
+ def refresh_sound():
+  with page.expect_response('**/api/whatsapp/incoming-notices'):
+   page.evaluate("window.dispatchEvent(new Event('focus'))")
+  page.wait_for_timeout(300)
+ refresh_sound()
+ incoming.append({'id':'muted-inbound','muted':True})
+ refresh_sound()
+ assert page.evaluate('window.__whatsappChimeNotes')==0
+ incoming.append({'id':'new-inbound','muted':False})
+ refresh_sound()
+ page.wait_for_function('window.__whatsappChimeNotes === 2')
+ refresh_sound()
+ assert page.evaluate('window.__whatsappChimeNotes')==2
+ page.get_by_role('button',name='Notificações',exact=True).click()
+ toggle_sound=page.get_by_role('button',name='Som do WhatsApp')
+ expect(toggle_sound).to_have_attribute('aria-pressed','true')
+ toggle_sound.click()
+ expect(toggle_sound).to_have_attribute('aria-pressed','false')
+ incoming.append({'id':'off-inbound','muted':False})
+ refresh_sound()
+ assert page.evaluate('window.__whatsappChimeNotes')==2
+ toggle_sound.click()
+ expect(toggle_sound).to_have_attribute('aria-pressed','true')
+ refresh_sound()
+ assert page.evaluate('window.__whatsappChimeNotes')==2
+ page.get_by_role('button',name='Fechar notificações').click()
+ print('PASS incoming sound: baseline, actual inbound IDs, muted, duplicate, toggle',flush=True)
  frame.get_by_label('Rascunho').fill('Meu rascunho')
  window=page.locator('.os-window')
  before=window.bounding_box()
@@ -231,6 +267,7 @@ with sync_playwright() as p:
   list_scroll.locator('button').first.click()
   thread=f.locator('.whatsapp-thread')
   expect(thread).to_be_visible()
+  expect(thread.locator('.whatsapp-thread-header h2')).to_have_css('color','rgb(255, 255, 255)')
   assert abs(frame_area['y']+frame_area['height']-(thread.bounding_box()['y']+thread.bounding_box()['height']))<=4
   expect(thread.locator('textarea')).to_be_visible()
   w.get_by_role('button',name='Fechar',exact=True).click()

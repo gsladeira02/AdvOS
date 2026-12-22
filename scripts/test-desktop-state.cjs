@@ -6,7 +6,7 @@ const {tmpdir}=require('node:os');
 const path=require('node:path');
 const out=mkdtempSync(path.join(tmpdir(),'advos-desktop-'));
 after(()=>rmSync(out,{recursive:true,force:true}));
-execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'src/lib/desktopState.ts','src/lib/desktopNotifications.ts','src/lib/metaTemplateValidation.ts','--target','ES2017','--module','commonjs','--skipLibCheck','--outDir',out],{cwd:path.resolve(__dirname,'..')});
+execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'src/lib/desktopState.ts','src/lib/desktopNotifications.ts','src/lib/metaTemplateValidation.ts','src/lib/whatsappIncomingSound.ts','--target','ES2017','--module','commonjs','--skipLibCheck','--outDir',out],{cwd:path.resolve(__dirname,'..')});
 const {fitBounds,resizeBounds,restoreDock,moveFavorite,brasiliaClock}=require(path.join(out,'desktopState.js'));
 const {addNotice,isDesktopNotice}=require(path.join(out,'desktopNotifications.js'));
 const {validateApprovedTemplate,validateTemplateParameters}=require(path.join(out,'metaTemplateValidation.js'));
@@ -42,4 +42,14 @@ test('approved Meta parameters must match the actual body and language selection
  assert.throws(()=>validateApprovedTemplate({...template,status:'PENDING'},['Ana','2','R$ 100','18/12/2026']),/não aprovado/);
  assert.throws(()=>validateTemplateParameters('{{1}}',['—']),/Preencha/);
  assert.deepEqual(validateApprovedTemplate({status:'APPROVED',components:[{type:'BODY',text:'Olá {{nome}}: {{valor}}'}]},['Ana','R$ 100']),['nome','valor']);
+});
+
+const {nextIncomingSoundEvents}=require(path.join(out,'whatsappIncomingSound.js'));
+test('incoming WhatsApp sounds skip the baseline, duplicates and muted conversations',()=>{
+ const old={id:'old',muted:false},muted={id:'muted',muted:true},fresh={id:'new',muted:false};
+ let state=nextIncomingSoundEvents(null,[old]);assert.deepEqual(state.fresh,[]);
+ state=nextIncomingSoundEvents(state.seen,[old,muted,fresh,fresh]);assert.deepEqual(state.fresh,['new']);
+ state=nextIncomingSoundEvents(state.seen,[{...muted,muted:false},old,fresh]);assert.deepEqual(state.fresh,[]);
+ state=nextIncomingSoundEvents(state.seen,[]);assert.deepEqual(state.fresh,[]);
+ state=nextIncomingSoundEvents(state.seen,[old,fresh]);assert.deepEqual(state.fresh,[]);
 });

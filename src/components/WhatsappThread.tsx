@@ -1743,7 +1743,7 @@ export function WhatsappThread({
             </div>
           )}
           <button type="button" disabled={conversation?.virtual} aria-label="Dados do cliente" title="Cliente e atendimento" onClick={()=>setClientPanel({messageId:""})} className="min-w-0 text-left disabled:cursor-default">
-            <h2 className="break-safe text-sm font-black leading-tight">{title}</h2>
+            <h2 className="break-safe text-sm font-black leading-tight !text-white">{title}</h2>
             <p className="truncate text-[10px] font-bold text-white/75">{conversation.phone}</p>
           </button>
         </div>
