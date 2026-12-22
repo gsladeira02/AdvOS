@@ -175,7 +175,9 @@ with sync_playwright() as p:
  expect(action).to_be_visible()
  page.evaluate('window.__forceSoundBlocked=false')
  action.click()
- page.wait_for_function('window.__whatsappAudioPlayed >= 3')
+ page.wait_for_function('window.__whatsappAudioPlayed === 3')
+ page.wait_for_timeout(850)
+ assert page.evaluate('window.__whatsappAudioPlayed')==3
  expect(action).to_have_count(0)
  print('PASS incoming sound: actual WAV playback, silent history, muted, dedup, toggle, preview and blocked playback recovery',flush=True)
  frame.get_by_label('Rascunho').fill('Meu rascunho')

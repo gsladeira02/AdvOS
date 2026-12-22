@@ -139,7 +139,10 @@ export function useWhatsappIncomingSound(active: boolean) {
     const unlock = (event: Event) => {
       if (!event.isTrusted || !enabledRef.current || stopped) return;
       unlockContext();
-      retryPending();
+      // Explicit sound controls handle playback themselves. Do not start a
+      // pending alert on pointerdown and then repeat it on the same click.
+      const target = event.target as Element | null;
+      if (!target?.closest?.('[data-whatsapp-sound-control]')) retryPending();
     };
     const attach = (doc: Document | null) => {
       if (!doc || docs.has(doc)) return;
