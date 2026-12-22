@@ -526,7 +526,7 @@ export function WhatsappCentralClient({
           if (id && after > before && id !== selectedIdRef.current && !personalFlagsRef.current[personalKey(item,'muted')] && item?.last_message_direction === 'inbound') {
             const title = titleFor(item);
             const department = item?.department === 'financeiro_juridico' ? 'Financeiro/Jurídico' : 'Atendimento';
-            try { new Notification(`${department} · ${title}`, { body: messagePreview(item), tag: `advos-whatsapp-${id}` }); } catch {}
+            try { new Notification(`${department} · ${title}`, { body: messagePreview(item), tag: `advos-whatsapp-${id}`, silent: true }); } catch {}
           }
         }
       }
