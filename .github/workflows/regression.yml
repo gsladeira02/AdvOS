@@ -53,3 +53,7 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h 127.0.0.1 -U postgres -d whatsapp_fixture -v ON_ERROR_STOP=1 -f scripts/test-whatsapp-migrations.sql
+      - name: Testar padronização dos clientes em banco descartável
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d whatsapp_fixture -v ON_ERROR_STOP=1 -f scripts/test-client-name-normalization.sql
