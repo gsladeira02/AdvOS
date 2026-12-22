@@ -3,6 +3,32 @@ import re
 from urllib.parse import urlparse,parse_qs
 from datetime import datetime,timedelta
 expect.set_options(timeout=20000)
+def assert_charge_dialog(frame, iframe):
+ trigger=frame.get_by_role('button',name='Cobrar pelo WhatsApp')
+ trigger.scroll_into_view_if_needed()
+ before=trigger.evaluate('(e)=>({x:window.scrollX,y:window.scrollY,table:e.closest("[data-testid=table-scroll]").scrollTop})')
+ trigger.click()
+ dialog=frame.get_by_role('dialog',name='Cobrança pelo WhatsApp')
+ expect(dialog).to_be_visible()
+ assert dialog.evaluate('(e)=>e.parentElement.parentElement===document.body')
+ send=dialog.get_by_role('button',name='Enviar pela API')
+ expect(send).to_be_enabled()
+ expect(send).to_be_in_viewport()
+ area=iframe.bounding_box()
+ for element in [dialog,send,dialog.get_by_role('button',name='Fechar cobrança'),dialog.get_by_role('link',name='Abrir no WhatsApp Web')]:
+  box=element.bounding_box()
+  assert box['x']>=area['x']-1 and box['y']>=area['y']-1 and box['x']+box['width']<=area['x']+area['width']+1 and box['y']+box['height']<=area['y']+area['height']+1,(area,box)
+ content=dialog.locator('[data-testid=charge-dialog-content]')
+ assert content.evaluate('(e)=>e.scrollHeight>e.clientHeight')
+ initial=send.bounding_box()
+ content.evaluate('(e)=>{e.scrollTop=e.scrollHeight}')
+ assert send.bounding_box()==initial
+ assert trigger.evaluate('(e)=>({x:window.scrollX,y:window.scrollY,table:e.closest("[data-testid=table-scroll]").scrollTop})')==before
+ dialog.get_by_role('button',name='Fechar cobrança').click()
+ expect(dialog).to_have_count(0)
+ expect(trigger).to_be_focused()
+ print('PASS confirmation remains visible without page scrolling',area['width'],area['height'],flush=True)
+
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
@@ -141,6 +167,7 @@ with sync_playwright() as p:
  expect(page.locator('.os-notice-row').filter(has_text='Mensagem enviada para Cliente teste')).to_have_count(1)
  expect(page.locator('.os-notice-row').filter(has_text='3 mensagens não lidas')).to_be_visible()
  page.get_by_role('button',name='Fechar notificações').click()
+ assert_charge_dialog(frame,page.locator('iframe[title="Dashboard"]'))
  window.get_by_label('Fechar',exact=True).click()
  expect(page.locator('.os-window')).to_have_count(0)
  page.locator('.os-dock-launcher').click()
@@ -183,6 +210,7 @@ with sync_playwright() as p:
   expect(f.get_by_role('button',name='Salvar',exact=True)).to_be_visible()
   f.get_by_role('button',name='Cancelar').click()
   assert f.locator('[data-testid="table-scroll"]').evaluate('(e)=>e.scrollWidth>e.clientWidth')
+  assert_charge_dialog(f,page.locator('iframe[title="Cobranças"]'))
   w.get_by_role('button',name='Fechar',exact=True).click()
   print('PASS viewport',width,height,flush=True)
  # Exercise the actual WhatsApp central in a small application window, not a CSS-only mock.

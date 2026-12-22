@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 import { prepareMessageTemplate } from '@/lib/messageTemplates';
 import { whatsappShareUrl, whatsappUrl } from '@/lib/whatsapp';
@@ -44,6 +45,26 @@ export function FinanceWhatsappCharge(props: {
   const [selectedId, setSelectedId] = useState(templates[0]?.id || '');
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => triggerRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !sending) {
+        event.preventDefault();
+        setOpen(false);
+      }
+    }
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [open, sending]);
 
   const selectedTemplate = useMemo(() => {
     return templates.find((template) => template.id === selectedId) || templates[0];
@@ -95,6 +116,7 @@ escritorio: props.firmName || 'escritório',
 
 
   async function sendOfficialTemplate() {
+    if (sending) return;
     if(missing.length){setFeedback('Campos obrigatórios ausentes: '+missing.join(', '));return;}
     if (!metaTemplateName) {
       setFeedback('Este modelo ainda não tem nome de template oficial da Meta. Cadastre em Modelos de mensagem → Template Meta.');
@@ -142,70 +164,75 @@ escritorio: props.firmName || 'escritório',
       <button
         type="button"
         className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#25D366] text-white shadow-sm transition hover:scale-105 hover:bg-[#1ebe5d]"
-        onClick={() => setOpen((value) => !value)}
+        ref={triggerRef}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         title={props.paid?"Confirmar pagamento pelo WhatsApp":"Cobrar pelo WhatsApp"}
         aria-label={props.paid?"Confirmar pagamento pelo WhatsApp":"Cobrar pelo WhatsApp"}
       >
         <WhatsAppIcon />
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center p-3 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Cobrança pelo WhatsApp">
-          <button type="button" className="absolute inset-0 bg-slate-950/35 backdrop-blur-[1px]" aria-label="Fechar cobrança" onClick={() => setOpen(false)} />
-          <div className="relative z-10 max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-left shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
+      {open && createPortal(
+        <div className="fixed inset-0 z-[12000] flex items-center justify-center p-3">
+          <div className="absolute inset-0 bg-slate-950/35 backdrop-blur-[1px]" aria-hidden="true" onClick={() => !sending && setOpen(false)} />
+          <div className="relative z-10 flex min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] text-left shadow-2xl" style={{ maxHeight: 'calc(100dvh - 24px)' }} role="dialog" aria-modal="true" aria-label="Cobrança pelo WhatsApp">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#eee4d4] px-4 py-3">
               <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Cobrança por WhatsApp</p>
                 <h3 className="mt-1 break-safe text-sm font-black text-slate-950">{props.clientName || 'Cliente'}</h3>
               </div>
-              <button type="button" className="btn btn-ghost !min-h-0 !rounded-lg !px-2.5 !py-1.5 text-xs" onClick={() => setOpen(false)}>Fechar</button>
+              <button ref={closeRef} type="button" aria-label="Fechar cobrança" className="btn btn-ghost !min-h-0 !rounded-lg !px-2.5 !py-1.5 text-xs" disabled={sending} onClick={() => setOpen(false)}>Fechar</button>
             </div>
 
-            <label className="mt-4 block text-[10px] font-black uppercase tracking-wide text-slate-500">Modelo de cobrança</label>
-            <select className="input mt-2 !rounded-lg !px-3 !py-2 text-xs" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>{template.name}</option>
-              ))}
-            </select>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3" data-testid="charge-dialog-content">
+              <label className="block text-[10px] font-black uppercase tracking-wide text-slate-500">Modelo de cobrança</label>
+              <select className="input mt-2 !rounded-lg !px-3 !py-2 text-xs" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>{template.name}</option>
+                ))}
+              </select>
 
-            <div className="break-safe mt-3 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl border border-[#eee4d4] bg-white p-3 text-[11px] leading-relaxed text-slate-600">
-              {message || 'Selecione um modelo para visualizar a mensagem.'}
+              <div className="break-safe mt-3 whitespace-pre-wrap rounded-xl border border-[#eee4d4] bg-white p-3 text-[11px] leading-relaxed text-slate-600">
+                {message || 'Selecione um modelo para visualizar a mensagem.'}
+              </div>
+
+              {!props.phone && (
+                <p className="break-safe mt-2 text-[11px] font-bold text-amber-700">
+                  Cliente sem WhatsApp ou telefone cadastrado. O envio pela integração exige um número válido.
+                </p>
+              )}
+
+              <div className="break-safe mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-800">
+                <b>Envio fora da janela de atendimento:</b> a Meta pode exigir um modelo oficial aprovado.
+                {metaTemplateName ? <span> Este modelo está vinculado ao template <b>{metaTemplateName}</b>.</span> : <span> Configure o campo <b>Template Meta</b> em Modelos de mensagem quando necessário.</span>}
+              </div>
+
             </div>
-
-            {!props.phone && (
-              <p className="break-safe mt-2 text-[11px] font-bold text-amber-700">
-                Cliente sem WhatsApp ou telefone cadastrado. O envio pela integração exige um número válido.
-              </p>
-            )}
-
-            {feedback && <p className="break-safe mt-2 rounded-lg border border-[#eee4d4] bg-white p-2 text-[11px] font-bold text-slate-700">{feedback}</p>}
-
-            <div className="break-safe mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-800">
-              <b>Envio fora da janela de atendimento:</b> a Meta pode exigir um modelo oficial aprovado.
-              {metaTemplateName ? <span> Este modelo está vinculado ao template <b>{metaTemplateName}</b>.</span> : <span> Configure o campo <b>Template Meta</b> em Modelos de mensagem quando necessário.</span>}
-            </div>
-
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-[#eee4d4] px-3 py-3">
+              {feedback && <p role="status" className="break-safe col-span-2 max-h-20 overflow-auto rounded-lg border border-[#eee4d4] bg-white p-2 text-[11px] font-bold text-slate-700">{feedback}</p>}
+              {metaTemplateName && (
+                <button type="button" className="btn btn-primary col-span-2 !rounded-lg !px-3 !py-2 text-xs" onClick={sendOfficialTemplate} disabled={sending || !props.phone}>
+                  {sending ? 'Enviando...' : 'Enviar pela API'}
+                </button>
+              )}
               {props.clientId && props.phone ? (
-                <Link href={conversationHref} className="btn btn-primary !rounded-lg !px-3 !py-2 text-xs" onClick={explainConversationDraft}>
+                <Link href={conversationHref} className="btn btn-secondary !rounded-lg !px-2 !py-2 text-center text-xs min-w-0 !whitespace-normal" onClick={explainConversationDraft}>
                   Abrir conversa
                 </Link>
               ) : (
-                <button type="button" className="btn btn-primary !rounded-lg !px-3 !py-2 text-xs" disabled>
+                <button type="button" className="btn btn-secondary !rounded-lg !px-2 !py-2 text-center text-xs min-w-0 !whitespace-normal" disabled>
                   Cliente sem conversa
                 </button>
               )}
-              {metaTemplateName && (
-                <button type="button" className="btn btn-secondary !rounded-lg !px-3 !py-2 text-xs" onClick={sendOfficialTemplate} disabled={sending || !props.phone}>
-                  Enviar pela API
-                </button>
-              )}
-              <a href={whatsappHref} target="_blank" rel="noreferrer" className={`btn btn-secondary !rounded-lg !px-3 !py-2 text-xs ${metaTemplateName ? 'sm:col-span-2' : ''}`}>
+              <a href={whatsappHref} target="_blank" rel="noreferrer" className="btn btn-secondary !rounded-lg !px-2 !py-2 text-center text-xs min-w-0 !whitespace-normal">
                 Abrir no WhatsApp Web
               </a>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
