@@ -1,5 +1,5 @@
 from playwright.sync_api import sync_playwright, expect
-import re
+import re,os
 from urllib.parse import urlparse,parse_qs
 from datetime import datetime,timedelta
 expect.set_options(timeout=20000)
@@ -30,7 +30,7 @@ def assert_charge_dialog(frame, iframe):
  print('PASS confirmation remains visible without page scrolling',area['width'],area['height'],flush=True)
 
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ browser=p.chromium.launch(headless=True,channel=os.environ.get('ADVOS_PLAYWRIGHT_CHANNEL') or None,ignore_default_args=['--mute-audio'],args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
  page=context.new_page()
  page.add_init_script("""(() => {
