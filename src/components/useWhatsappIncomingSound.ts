@@ -83,7 +83,7 @@ export function useWhatsappIncomingSound(active: boolean) {
         const fresh = ids.filter(id => !previous.includes(id));
         if (!fresh.length) return;
         try { if (!playIncomingChime(audioRef.current)) return; } catch { return; }
-        try { localStorage.setItem(key, JSON.stringify([...new Set([...previous, ...fresh])].slice(-1000))); } catch {}
+        try { localStorage.setItem(key, JSON.stringify(Array.from(new Set([...previous, ...fresh])).slice(-1000))); } catch {}
       };
       // One sound per batch across concurrent tabs, when Web Locks is available.
       if (navigator.locks?.request) {
@@ -115,7 +115,7 @@ export function useWhatsappIncomingSound(active: boolean) {
       window.removeEventListener('focus', poll);
       document.removeEventListener('visibilitychange', poll);
       document.removeEventListener('load', onLoad, true);
-      for (const detach of docs.values()) detach();
+      for (const detach of Array.from(docs.values())) detach();
       const context = audioRef.current;
       audioRef.current = null;
       if (context && context.state !== 'closed') void context.close().catch(() => {});

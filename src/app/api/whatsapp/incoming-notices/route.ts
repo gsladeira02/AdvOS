@@ -24,7 +24,7 @@ export async function GET() {
       .order('id', { ascending: false })
       .limit(200);
     if (messageError) throw messageError;
-    const conversationIds = [...new Set((messages || []).map(row => row.conversation_id).filter(Boolean))];
+    const conversationIds = Array.from(new Set((messages || []).map(row => row.conversation_id).filter(Boolean)));
     const muted = new Set<string>();
     if (conversationIds.length) {
       const { data, error } = await admin.from('whatsapp_personal_preferences')

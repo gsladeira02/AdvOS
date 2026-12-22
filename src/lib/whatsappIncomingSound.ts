@@ -12,7 +12,7 @@ export function nextIncomingSoundEvents(previous: Set<string> | null, events: In
       seen.add(event.id);
     }
   }
-  return { seen: new Set([...seen].slice(-4000)), fresh };
+  return { seen: new Set(Array.from(seen).slice(-4000)), fresh };
 }
 
 // Original two-note bell with a gentle attack and decay; no proprietary audio.
