@@ -19,6 +19,16 @@ as $$
        with ordinality as chunks(parts, ord);
 $$;
 
+-- Impede alterações se a configuração regional do banco não tratar acentos.
+do $$
+begin
+  if public.advos_format_client_name('JOÃO DA SILVA') is distinct from 'João da Silva'
+     or public.advos_format_client_name('ANA-MARIA D''ÁVILA') is distinct from 'Ana-Maria D''Ávila'
+  then
+    raise exception 'Configuração regional incompatível com os nomes de clientes';
+  end if;
+end $$;
+
 create or replace function public.advos_client_name_before_write()
 returns trigger
 language plpgsql
@@ -41,3 +51,11 @@ for each row execute function public.advos_client_name_before_write();
 update public.clients
 set name = public.advos_format_client_name(name)
 where name is distinct from public.advos_format_client_name(name);
+
+-- Validação atômica da carga retroativa; falhas interrompem a migração.
+do $$
+begin
+  if exists(select 1 from public.clients where name is distinct from public.advos_format_client_name(name)) then
+    raise exception 'Restaram nomes de clientes sem normalização';
+  end if;
+end $$;
