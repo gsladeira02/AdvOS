@@ -1,5 +1,5 @@
 'use client';
-import {allowedFinancialStatus,financialStatus,chargeBreakdown} from '@/lib/financeSchedule';
+import {allowedFinancialStatus,financialStatus,chargeBreakdown,chargeTotals} from '@/lib/financeSchedule';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -165,9 +165,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
       });
   }, [rows, clientFilter, statusFilters, dateFrom, dateTo, searchText, sortKey, sortDir]);
 
-  const filteredTotal = useMemo(() => {
-    return filteredInstallments.reduce((sum: number, item: any) => sum + chargeBreakdown(item).total, 0);
-  }, [filteredInstallments]);
+  const filteredTotals = useMemo(() => chargeTotals(filteredInstallments), [filteredInstallments]);
 
   const paginatedInstallments = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredInstallments.length / pageSize));
@@ -235,8 +233,8 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
     <section className="card mb-5 overflow-hidden">
       <div className="border-b border-[#eee8df] p-3.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Cobranças</h2><p className="hidden text-[10px] font-medium text-slate-500 md:block">Status, vencimento, valor e cobrança em uma linha.</p></div>
-          <div className="shrink-0 text-right"><p className="text-[10px] font-black text-slate-500">{filteredInstallments.length} cobrança(s)</p><p className="text-[11px] font-black text-slate-900">{money(filteredTotal)}</p></div>
+          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Cobranças</h2></div>
+          <div className="shrink-0 text-right"><p className="text-[10px] font-black text-slate-500">{filteredInstallments.length} cobrança(s)</p></div>
         </div>
 
         <div className="mt-2.5 flex items-center gap-2">
@@ -251,13 +249,17 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
         </div>
         <div className="mt-2">{statusButtons}</div>
         <div className="mt-2 hidden grid-cols-4 gap-2 md:grid">{advancedFilters}</div>
+        <div aria-label="Totais das cobranças filtradas" className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3 tabular-nums md:grid-cols-4">
+          {([['Valor original',filteredTotals.principal],['Juros',filteredTotals.interest],['Multa',filteredTotals.fine],['Total atualizado',filteredTotals.total]] as const).map(([label,value])=><div key={label} data-testid={'total-'+label}><span className="block text-[10px] font-semibold text-slate-500">{label}</span><strong className="block text-[13px] font-bold text-slate-900">{money(value)}</strong></div>)}
+          {filteredTotals.linked>0&&<p className="col-span-2 text-[10px] text-slate-500 md:col-span-4">Encargos de cobranças vinculadas ao Asaas são calculados pelo provedor e não estão incluídos nestes totais.</p>}
+        </div>
       </div>
 
       {statusError && <div className="border-b border-red-100 bg-red-50 px-4 py-2 text-[11px] font-bold text-red-700">{statusError}</div>}
 
       <div className="hidden overflow-x-auto md:block">
-        <table className="professional-table min-w-[820px] w-full">
-          <thead><tr><th>Cliente</th><th><SortButton label="Vencimento" active={sortKey === 'due_date'} dir={sortDir} onClick={() => toggleSort('due_date')} /></th><th><SortButton label="Valor" active={sortKey === 'amount'} dir={sortDir} onClick={() => toggleSort('amount')} /></th><th>Parcela</th><th>Status</th><th>Pagamento / excluir</th><th>Cobrar</th></tr></thead>
+        <table className="professional-table min-w-[1120px] w-full">
+          <thead><tr><th>Cliente</th><th><SortButton label="Vencimento" active={sortKey === 'due_date'} dir={sortDir} onClick={() => toggleSort('due_date')} /></th><th>Valor original</th><th>Juros</th><th>Multa</th><th><SortButton label="Total atualizado" active={sortKey === 'amount'} dir={sortDir} onClick={() => toggleSort('amount')} /></th><th>Parcela</th><th>Status</th><th>Pagamento / excluir</th><th>Cobrar</th></tr></thead>
           <tbody>{paginatedInstallments.map((item: any) => {
             const client = item.financial_contracts?.clients;
             const label = installmentLabel(item);
@@ -266,7 +268,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
             const charge=chargeBreakdown(item);
             return <tr key={item.id}>
               <td>{client?.id ? <Link href={`/app/clientes/${client.id}`} className="table-primary-link" title={client?.name || ''}>{client?.name || '-'}</Link> : <span className="table-primary-link">{client?.name || '-'}</span>}</td>
-              <td>{dateBR(item.due_date)}</td><td className="font-black">{money(charge.total)}{charge.total>charge.principal&&<span className="block text-[10px] font-normal text-slate-500" title={`Juros: ${money(charge.interest)} · Multa: ${money(charge.fine)}`}>Original: {money(charge.principal)}</span>}</td><td><span className="table-ellipsis max-w-[280px]" title={label}>{label}</span></td>
+              <td>{dateBR(item.due_date)}{charge.days>0&&item.status!=='pago'&&<span className="block text-[10px] text-red-700">{charge.days} dia(s) em atraso</span>}</td><td className="whitespace-nowrap tabular-nums">{money(charge.principal)}</td><td className="whitespace-nowrap tabular-nums">{charge.linked?'—':money(charge.interest)}</td><td className="whitespace-nowrap tabular-nums">{charge.linked?'—':money(charge.fine)}</td><td className="whitespace-nowrap font-black tabular-nums">{money(charge.total)}{charge.linked&&<span className="block text-[10px] font-normal text-slate-500">Sem encargos Asaas</span>}</td><td><span className="table-ellipsis max-w-[280px]" title={label}>{label}</span></td>
               <td className="w-[180px]"><select value={item.status || 'pendente'} disabled={statusUpdating === item.id || (item.provider === 'asaas' && !!item.external_id)} onChange={(event) => void changeStatus(String(item.id), event.target.value)} className={`finance-status-select ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}><option value="pendente" disabled={!allowedFinancialStatus("pendente",item.due_date,item.status)}>Aguardando pagamento</option><option value="atrasado" disabled={!allowedFinancialStatus("atrasado",item.due_date,item.status)}>Em atraso</option><option value="pago">Pagamento recebido</option></select></td>
               <td className="w-[210px]"><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} description={item.financial_contracts?.description || label} clientName={client?.name || ''} provider={item.provider || ''} externalId={item.external_id || ''} amount={Number(item.amount || 0)} dueDate={item.due_date || ''} status={item.status || 'pendente'} paidAt={item.paid_at || ''} clientId={client?.id || ''} clients={clients} compact onUpdated={(paymentMethod) => setRows((current) => current.map((row:any) => String(row.id) === String(item.id) ? {...row,payment_method:paymentMethod} : row))} onSaved={(updated) => applyEditedInstallment(String(item.id), updated)} onDeleted={() => setRows((current) => current.filter((row:any) => String(row.id) !== String(item.id)))} /></td>
               <td className="w-[68px] text-center"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={charge.total} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} /></td>
@@ -288,7 +290,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
               <div className="mobile-record-side"><strong>{money(charge.total)}</strong><span className={`mobile-status-dot ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}>{item.status === 'pago' ? 'Recebido' : item.status === 'atrasado' ? 'Em atraso' : 'Aguardando'}</span><ChevronDown size={15} className="disclosure-chevron" /></div>
             </summary>
             <div className="mobile-record-details">
-              <div className="mobile-detail-grid"><div><span>Vencimento</span><b>{dateBR(item.due_date)}</b></div><div><span>Valor atualizado</span><b>{money(charge.total)}</b>{charge.total>charge.principal&&<span>Original: {money(charge.principal)} · Juros: {money(charge.interest)} · Multa: {money(charge.fine)}</span>}</div><div><span>Pagamento</span><b>{paymentMethodLabel(item.payment_method, item.billing_type)}</b></div><div><span>Descrição</span><b>{label}</b></div></div>
+              <div className="mobile-detail-grid"><div><span>Vencimento</span><b>{dateBR(item.due_date)}</b></div>{charge.days>0&&item.status!=='pago'&&<div><span>Dias em atraso</span><b>{charge.days}</b></div>}<div><span>Valor original</span><b>{money(charge.principal)}</b></div><div><span>Juros</span><b>{charge.linked?'—':money(charge.interest)}</b></div><div><span>Multa</span><b>{charge.linked?'—':money(charge.fine)}</b></div><div><span>Total atualizado</span><b>{money(charge.total)}</b>{charge.linked&&<span>Sem encargos Asaas</span>}</div><div><span>Pagamento</span><b>{paymentMethodLabel(item.payment_method, item.billing_type)}</b></div><div><span>Descrição</span><b>{label}</b></div></div>
               <label className="mt-3 block"><span className="label mb-1">Status</span><select value={item.status || 'pendente'} disabled={statusUpdating === item.id || (item.provider === 'asaas' && !!item.external_id)} onChange={(event) => void changeStatus(String(item.id), event.target.value)} className={`finance-status-select ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}><option value="pendente" disabled={!allowedFinancialStatus("pendente",item.due_date,item.status)}>Aguardando pagamento</option><option value="atrasado" disabled={!allowedFinancialStatus("atrasado",item.due_date,item.status)}>Em atraso</option><option value="pago">Pagamento recebido</option></select></label>
               <div className="mt-3"><span className="label mb-1">Forma de pagamento / excluir</span><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} description={item.financial_contracts?.description || label} clientName={client?.name || ''} provider={item.provider || ''} externalId={item.external_id || ''} amount={Number(item.amount || 0)} dueDate={item.due_date || ''} status={item.status || 'pendente'} paidAt={item.paid_at || ''} clientId={client?.id || ''} clients={clients} onUpdated={(paymentMethod) => setRows((current) => current.map((row:any) => String(row.id) === String(item.id) ? {...row,payment_method:paymentMethod} : row))} onSaved={(updated) => applyEditedInstallment(String(item.id), updated)} onDeleted={() => setRows((current) => current.filter((row:any) => String(row.id) !== String(item.id)))} /></div>
               <div className="mobile-record-actions"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={charge.total} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} />{client?.id && <Link href={`/app/clientes/${client.id}`} className="btn btn-secondary">Abrir cliente</Link>}</div>

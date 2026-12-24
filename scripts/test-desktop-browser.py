@@ -387,6 +387,18 @@ with sync_playwright() as p:
  expect(f.locator('.whatsapp-list-scroll').get_by_role('button')).to_have_count(2)
  print('PASS WhatsApp contextual menu, distinct IDs, preferences, drafts, global search',flush=True)
  page.goto(origin+'/desktop-test/finance')
+ page.set_viewport_size({'width':1440,'height':900})
+ expect(page.locator('[name=late_interest_monthly_pct]')).to_have_value('5')
+ expect(page.locator('[name=late_fine_type]')).to_have_value('percent')
+ expect(page.locator('[name=late_fine_value]')).to_have_value('10')
+ for label,value in [('Valor original','R$ 1.000,00'),('Juros','R$ 50,00'),('Multa','R$ 100,00'),('Total atualizado','R$ 1.150,00')]:
+  expect(page.get_by_test_id('total-'+label)).to_contain_text(value)
+  expect(page.locator('.professional-table').get_by_role('cell',name=value,exact=True)).to_be_visible()
+ page.set_viewport_size({'width':390,'height':844})
+ page.locator('.mobile-record summary').click()
+ for label,value in [('Valor original','R$ 1.000,00'),('Juros','R$ 50,00'),('Multa','R$ 100,00'),('Total atualizado','R$ 1.150,00')]:
+  expect(page.locator('.mobile-record-details .mobile-detail-grid > div').filter(has=page.get_by_text(label,exact=True))).to_contain_text(value)
+ page.set_viewport_size({'width':1440,'height':900})
  page.locator('[name=client_id]').select_option('fixture')
  page.locator('input[name=description]').fill('Honorários teste')
  page.locator('[name=amount]').fill('100.01')

@@ -1,3 +1,9 @@
 'use client';
 import {FinanceChargeForm} from '@/components/FinanceChargeForm';
-export default function Page(){return <main className="p-5"><FinanceChargeForm clients={[{id:'fixture',name:'Cliente de teste'}]}/></main>}
+import {FinanceiroSpreadsheet} from '@/components/FinanceiroSpreadsheet';
+import {DEFAULT_LATE_FEES,todayBrazil} from '@/lib/financeSchedule';
+const clients=[{id:'fixture',name:'Cliente de teste'}];
+const today=todayBrazil();
+const due=new Date(Date.parse(today+'T00:00:00Z')-30*86400000).toISOString().slice(0,10);
+const rows=[{id:'fixture-installment',amount:1000,due_date:due,status:'atrasado',...DEFAULT_LATE_FEES,financial_contracts:{description:'Honorários teste',clients:clients[0]}}];
+export default function Page(){return <main className="p-5"><FinanceiroSpreadsheet installments={rows} clients={clients} templates={[]}/><FinanceChargeForm clients={clients}/></main>}

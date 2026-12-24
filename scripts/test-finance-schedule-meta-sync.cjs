@@ -86,3 +86,18 @@ test('official API payload and saved history use the normalized current client n
  assert.equal(result.apiSent,true);assert.equal(posts.length,1);assert.equal(JSON.stringify(posts[0].template.components[0].parameters.map(p=>p.text)),JSON.stringify(['João','Gabriel','10/12/2026','R$ 350,00']));
  assert.match(saved[0].body,/Olá, João!/);assert.equal(saved[0].raw_payload.advos_template_parameters[0],'João');
 });
+
+test('standard interest and one-time fine for open installments, totals in exact cents',()=>{
+ const row={amount:1000,due_date:'2026-11-24',status:'atrasado',...finance.DEFAULT_LATE_FEES};
+ const today='2026-12-24';
+ const late=finance.chargeBreakdown(row,today);
+ assert.equal(late.days,30);assert.equal(late.principal,1000);assert.equal(late.interest,50);assert.equal(late.fine,100);assert.equal(late.total,1150);
+ assert.equal(finance.chargeBreakdown(row,'2027-01-23').total,1200);
+ const future={...row,due_date:'2026-12-25',status:'pendente'};
+ assert.equal(finance.chargeBreakdown(future,today).total,1000);
+ assert.equal(finance.chargeBreakdown({...row,due_date:today},today).total,1000);
+ assert.equal(finance.chargeBreakdown({...row,status:'pago',paid_at:'2026-12-09'},today).total,1125);
+ const totals=finance.chargeTotals([row,future,{...row,amount:.01},{...row,amount:.01}],today);
+ assert.equal(totals.principal,2000.02);assert.equal(totals.interest,50);assert.equal(totals.fine,100);assert.equal(totals.total,2150.02);
+ assert.equal(JSON.stringify(finance.asaasLateFeePayload(finance.DEFAULT_LATE_FEES)),JSON.stringify({interest:{value:5},fine:{value:10,type:'PERCENTAGE'}}));
+});
