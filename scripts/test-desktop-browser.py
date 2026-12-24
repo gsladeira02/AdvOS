@@ -333,8 +333,11 @@ with sync_playwright() as p:
  expect(bodies).to_have_count(1)
  thread.get_by_role('button',name='Favoritas',exact=True).click()
  expect(bodies).to_have_count(2)
- thread.locator('textarea').fill('Rascunho privado de teste')
- page.wait_for_timeout(900)
+ # The draft is saved by a debounced asynchronous request. Wait for its actual
+ # successful response instead of assuming the runner completes it within 900ms.
+ with page.expect_response(lambda response: response.url.endswith('/api/whatsapp/preferences') and response.request.method=='POST' and response.request.post_data_json.get('preference')=='draft' and response.request.post_data_json.get('id')==conversations[0]['id'] and response.request.post_data_json.get('value')=='Rascunho privado de teste') as saved_draft:
+  thread.locator('textarea').fill('Rascunho privado de teste')
+ assert saved_draft.value.ok
  assert preferences.get(('conversation',conversations[0]['id'],'draft'))=='Rascunho privado de teste'
  f.locator('.whatsapp-list-scroll').locator('button').nth(1).click()
  expect(thread.locator('textarea')).to_have_value('')
