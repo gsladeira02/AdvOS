@@ -225,10 +225,14 @@ with sync_playwright() as p:
  expect(frame.get_by_label('Vencimento')).to_have_value('2026-12-20')
  expect(frame.get_by_label('Parcela vinculada')).to_have_value('2/5')
  expect(frame.get_by_label('Status (Asaas)')).to_be_disabled()
+ frame.get_by_label('Juros ao mês (%)').fill('2.5')
+ frame.get_by_label('Multa por atraso').select_option('fixed')
+ frame.get_by_label('Multa (R$)',exact=True).fill('25')
  frame.get_by_label('Valor (R$)').fill('300')
  frame.get_by_role('button',name='Salvar',exact=True).click()
  expect(frame.get_by_text('300',exact=True)).to_be_visible()
  assert len(calls)==1 and 'clientId' not in calls[0]
+ assert calls[0]['late_interest_monthly_pct']=='2.5' and calls[0]['late_fine_type']=='fixed' and calls[0]['late_fine_value']=='25'
  frame.get_by_role('button',name='Enviar pelo WhatsApp').click()
  expect(page.locator('.os-toast')).to_contain_text('Mensagem enviada para Cliente teste')
  frame.get_by_role('button',name='Enviado pela API').click()
@@ -394,6 +398,12 @@ with sync_playwright() as p:
  page.locator('[name=interval_days]').fill('15')
  expect(page.get_by_role('cell',name='15/02/2027',exact=True)).to_be_visible()
  expect(page.get_by_role('cell',name='02/03/2027',exact=True)).to_be_visible()
+ page.locator('[name=late_interest_monthly_pct]').fill('2.5')
+ page.locator('[name=late_fine_type]').select_option('percent')
+ page.locator('[name=late_fine_value]').fill('5')
+ expect(page.get_by_role('button',name='Cadastrar parcelas')).to_be_enabled()
+ page.locator('[name=late_fine_type]').select_option('fixed')
+ page.locator('[name=late_fine_value]').fill('15')
  expect(page.get_by_role('button',name='Cadastrar parcelas')).to_be_enabled()
  print('PASS finance form monthly and custom interval previews',flush=True)
  assert not errors,errors

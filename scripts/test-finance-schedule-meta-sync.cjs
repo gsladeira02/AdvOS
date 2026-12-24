@@ -45,3 +45,24 @@ test('Meta catalog pagination uses trusted endpoint and aborts incomplete reads'
   assert.equal(result.length,2);assert.match(requests[1],/^https:\/\/graph\.facebook\.com\/v26\.0\/123\/message_templates\?/);assert.match(requests[1],/after=next/);
   await assert.rejects(()=>sync.fetchMetaTemplates(config,async()=>({ok:false,json:async()=>({})})));
 });
+test('late fees accrue only after due date, in cents, without compounding or repeating the fine',()=>{
+ const row={amount:1000,due_date:'2026-11-24',status:'atrasado',late_interest_monthly_pct:2,late_fine_type:'percent',late_fine_value:5};
+ assert.equal(finance.chargeBreakdown(row,'2026-11-24').total,1000);
+ let v=finance.chargeBreakdown(row,'2026-12-24');assert.equal(v.interest,20);assert.equal(v.fine,50);assert.equal(v.total,1070);
+ v=finance.chargeBreakdown({...row,late_fine_type:'fixed',late_fine_value:25},'2026-12-09');assert.equal(v.interest,10);assert.equal(v.fine,25);assert.equal(v.total,1035);
+ assert.equal(finance.chargeBreakdown({...row,status:'pago',paid_at:'2026-12-09'},'2027-12-24').total,1060);
+ assert.equal(finance.chargeBreakdown({...row,due_date:'2027-01-01'},'2026-12-24').total,1000);
+ assert.equal(finance.chargeBreakdown({...row,status:'cancelado'},'2026-12-24').total,1000);
+ assert.equal(finance.chargeBreakdown({...row,provider:'asaas',external_id:'pay_test'},'2026-12-24').total,1000);
+ assert.throws(()=>finance.lateFeeSettings({late_interest_monthly_pct:-1}));
+ assert.throws(()=>finance.lateFeeSettings({late_fine_type:'percent',late_fine_value:101}));
+ assert.throws(()=>finance.lateFeeSettings({late_fine_type:'fixed',late_fine_value:''}));
+});
+test('Asaas receives explicit fees, including removal, and omitted provider fields are preserved',()=>{
+ const unset=finance.lateFeeSettings({});assert.equal(JSON.stringify(finance.asaasLateFeePayload(unset)),'{}');
+ const fees=finance.lateFeeSettings({late_interest_monthly_pct:2,late_fine_type:'fixed',late_fine_value:20});
+ assert.equal(JSON.stringify(finance.asaasLateFeePayload(fees)),JSON.stringify({interest:{value:2},fine:{value:20,type:'FIXED'}}));
+ assert.equal(JSON.stringify(finance.asaasLateFeePayload(unset,fees)),JSON.stringify({interest:{value:0},fine:{value:0,type:'FIXED'}}));
+ assert.equal(JSON.stringify(finance.providerLateFees({status:'PENDING'})),'{}');
+ assert.equal(JSON.stringify(finance.providerLateFees({interest:{value:3},fine:{value:5,type:'PERCENTAGE'}})),JSON.stringify({late_interest_monthly_pct:3,late_fine_type:'percent',late_fine_value:5}));
+});

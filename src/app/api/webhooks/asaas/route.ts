@@ -1,4 +1,4 @@
-import {financialStatus} from '@/lib/financeSchedule';
+import {financialStatus,providerLateFees} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { paymentMethodFromBillingType } from '@/lib/finance';
@@ -78,6 +78,7 @@ export async function POST(req: Request) {
         integration_status: 'webhook_atualizado',
         paid_at: status === 'pago' ? (paymentDate||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})) : null,
         ...links,
+        ...providerLateFees(payment),
         raw_payload: {...(installment.raw_payload||{}),...payment},
         updated_at: new Date().toISOString(),
       };

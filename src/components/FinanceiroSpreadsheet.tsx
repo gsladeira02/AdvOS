@@ -1,5 +1,5 @@
 'use client';
-import {allowedFinancialStatus,financialStatus} from '@/lib/financeSchedule';
+import {allowedFinancialStatus,financialStatus,chargeBreakdown} from '@/lib/financeSchedule';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -159,14 +159,14 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
       })
       .sort((a: any, b: any) => {
         let result = 0;
-        if (sortKey === 'amount') result = Number(a.amount || 0) - Number(b.amount || 0);
+        if (sortKey === 'amount') result = chargeBreakdown(a).total - chargeBreakdown(b).total;
         if (sortKey === 'due_date') result = toTime(a.due_date) - toTime(b.due_date);
         return sortDir === 'asc' ? result : -result;
       });
   }, [rows, clientFilter, statusFilters, dateFrom, dateTo, searchText, sortKey, sortDir]);
 
   const filteredTotal = useMemo(() => {
-    return filteredInstallments.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+    return filteredInstallments.reduce((sum: number, item: any) => sum + chargeBreakdown(item).total, 0);
   }, [filteredInstallments]);
 
   const paginatedInstallments = useMemo(() => {
@@ -263,12 +263,13 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
             const label = installmentLabel(item);
             const url = chargeUrl(item);
             const phone = client?.whatsapp || client?.phone;
+            const charge=chargeBreakdown(item);
             return <tr key={item.id}>
               <td>{client?.id ? <Link href={`/app/clientes/${client.id}`} className="table-primary-link" title={client?.name || ''}>{client?.name || '-'}</Link> : <span className="table-primary-link">{client?.name || '-'}</span>}</td>
-              <td>{dateBR(item.due_date)}</td><td className="font-black">{money(item.amount)}</td><td><span className="table-ellipsis max-w-[280px]" title={label}>{label}</span></td>
+              <td>{dateBR(item.due_date)}</td><td className="font-black">{money(charge.total)}{charge.total>charge.principal&&<span className="block text-[10px] font-normal text-slate-500" title={`Juros: ${money(charge.interest)} · Multa: ${money(charge.fine)}`}>Original: {money(charge.principal)}</span>}</td><td><span className="table-ellipsis max-w-[280px]" title={label}>{label}</span></td>
               <td className="w-[180px]"><select value={item.status || 'pendente'} disabled={statusUpdating === item.id || (item.provider === 'asaas' && !!item.external_id)} onChange={(event) => void changeStatus(String(item.id), event.target.value)} className={`finance-status-select ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}><option value="pendente" disabled={!allowedFinancialStatus("pendente",item.due_date,item.status)}>Aguardando pagamento</option><option value="atrasado" disabled={!allowedFinancialStatus("atrasado",item.due_date,item.status)}>Em atraso</option><option value="pago">Pagamento recebido</option></select></td>
               <td className="w-[210px]"><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} description={item.financial_contracts?.description || label} clientName={client?.name || ''} provider={item.provider || ''} externalId={item.external_id || ''} amount={Number(item.amount || 0)} dueDate={item.due_date || ''} status={item.status || 'pendente'} paidAt={item.paid_at || ''} clientId={client?.id || ''} clients={clients} compact onUpdated={(paymentMethod) => setRows((current) => current.map((row:any) => String(row.id) === String(item.id) ? {...row,payment_method:paymentMethod} : row))} onSaved={(updated) => applyEditedInstallment(String(item.id), updated)} onDeleted={() => setRows((current) => current.filter((row:any) => String(row.id) !== String(item.id)))} /></td>
-              <td className="w-[68px] text-center"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={Number(item.amount || 0)} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} /></td>
+              <td className="w-[68px] text-center"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={charge.total} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} /></td>
             </tr>;
           })}</tbody>
         </table>
@@ -280,16 +281,17 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
           const label = installmentLabel(item);
           const url = chargeUrl(item);
           const phone = client?.whatsapp || client?.phone;
+            const charge=chargeBreakdown(item);
           return <details className="mobile-record" key={item.id}>
             <summary>
               <div className="mobile-record-main"><strong>{client?.name || 'Cliente não vinculado'}</strong><span>Vence {dateBR(item.due_date)} · {label}</span></div>
-              <div className="mobile-record-side"><strong>{money(item.amount)}</strong><span className={`mobile-status-dot ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}>{item.status === 'pago' ? 'Recebido' : item.status === 'atrasado' ? 'Em atraso' : 'Aguardando'}</span><ChevronDown size={15} className="disclosure-chevron" /></div>
+              <div className="mobile-record-side"><strong>{money(charge.total)}</strong><span className={`mobile-status-dot ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}>{item.status === 'pago' ? 'Recebido' : item.status === 'atrasado' ? 'Em atraso' : 'Aguardando'}</span><ChevronDown size={15} className="disclosure-chevron" /></div>
             </summary>
             <div className="mobile-record-details">
-              <div className="mobile-detail-grid"><div><span>Vencimento</span><b>{dateBR(item.due_date)}</b></div><div><span>Valor</span><b>{money(item.amount)}</b></div><div><span>Pagamento</span><b>{paymentMethodLabel(item.payment_method, item.billing_type)}</b></div><div><span>Descrição</span><b>{label}</b></div></div>
+              <div className="mobile-detail-grid"><div><span>Vencimento</span><b>{dateBR(item.due_date)}</b></div><div><span>Valor atualizado</span><b>{money(charge.total)}</b>{charge.total>charge.principal&&<span>Original: {money(charge.principal)} · Juros: {money(charge.interest)} · Multa: {money(charge.fine)}</span>}</div><div><span>Pagamento</span><b>{paymentMethodLabel(item.payment_method, item.billing_type)}</b></div><div><span>Descrição</span><b>{label}</b></div></div>
               <label className="mt-3 block"><span className="label mb-1">Status</span><select value={item.status || 'pendente'} disabled={statusUpdating === item.id || (item.provider === 'asaas' && !!item.external_id)} onChange={(event) => void changeStatus(String(item.id), event.target.value)} className={`finance-status-select ${item.status === 'pago' ? 'is-paid' : item.status === 'atrasado' ? 'is-overdue' : 'is-waiting'}`}><option value="pendente" disabled={!allowedFinancialStatus("pendente",item.due_date,item.status)}>Aguardando pagamento</option><option value="atrasado" disabled={!allowedFinancialStatus("atrasado",item.due_date,item.status)}>Em atraso</option><option value="pago">Pagamento recebido</option></select></label>
               <div className="mt-3"><span className="label mb-1">Forma de pagamento / excluir</span><FinanceInstallmentActions installmentId={String(item.id)} paymentMethod={item.payment_method} billingType={item.billing_type} description={item.financial_contracts?.description || label} clientName={client?.name || ''} provider={item.provider || ''} externalId={item.external_id || ''} amount={Number(item.amount || 0)} dueDate={item.due_date || ''} status={item.status || 'pendente'} paidAt={item.paid_at || ''} clientId={client?.id || ''} clients={clients} onUpdated={(paymentMethod) => setRows((current) => current.map((row:any) => String(row.id) === String(item.id) ? {...row,payment_method:paymentMethod} : row))} onSaved={(updated) => applyEditedInstallment(String(item.id), updated)} onDeleted={() => setRows((current) => current.filter((row:any) => String(row.id) !== String(item.id)))} /></div>
-              <div className="mobile-record-actions"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={Number(item.amount || 0)} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} />{client?.id && <Link href={`/app/clientes/${client.id}`} className="btn btn-secondary">Abrir cliente</Link>}</div>
+              <div className="mobile-record-actions"><FinanceWhatsappCharge paid={item.status === 'pago'} paidAt={item.paid_at} disabled={item.status==='cancelado'} clientId={client?.id} clientName={client?.name} phone={phone} installmentLabel={label} amount={charge.total} dueDate={item.due_date} asaasUrl={url} firmName={firmName} firmPhone={firmPhone} userName={userName} templates={templates} />{client?.id && <Link href={`/app/clientes/${client.id}`} className="btn btn-secondary">Abrir cliente</Link>}</div>
             </div>
           </details>;
         })}

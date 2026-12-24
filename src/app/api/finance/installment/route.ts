@@ -4,7 +4,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { readJsonBody, SecurityError, publicErrorMessage } from '@/lib/security';
 import { recordSecurityEvent } from '@/lib/audit';
 import { getIntegrationConfig } from '@/lib/integrations';
-import { financialStatus, allowedFinancialStatus, validDate } from '@/lib/financeSchedule';
+import { financialStatus, allowedFinancialStatus, validDate, lateFeeSettings, asaasLateFeePayload, providerLateFees } from '@/lib/financeSchedule';
 import { paymentMethodFromBillingType } from '@/lib/finance';
 
 export const dynamic = 'force-dynamic';
@@ -68,7 +68,7 @@ export async function GET(req: Request) {
     if(error) throw error;
     if(!data) throw new SecurityError('Cobrança não encontrada.',404);
     const {raw_payload, financial_contracts, ...installment}=data;
-    return NextResponse.json({ok:true, installment:{...installment,status:financialStatus(installment.status,installment.due_date,installment.status),financial_contracts,installmentLabel:
+    return NextResponse.json({ok:true, installment:{...installment,...providerLateFees(raw_payload),status:financialStatus(installment.status,installment.due_date,installment.status),financial_contracts,installmentLabel:
       String(raw_payload?.parcela||raw_payload?.Parcela||raw_payload?.installmentNumber||raw_payload?.payment?.installmentNumber||'')}});
   } catch(error:any) {
     return NextResponse.json({ok:false,error:publicErrorMessage(error,'Não foi possível carregar a cobrança.')},{status:error instanceof SecurityError?error.status:400});
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
 
     const admin = createAdminSupabase();
     const { data: current, error: currentError } = await admin.from('financial_installments')
-      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload,raw_payload,updated_at')
+      .select('id,contract_id,amount,status,paid_at,due_date,payment_method,billing_type,provider,external_id,payment_url,invoice_url,bank_slip_url,pix_qr_code,pix_payload,raw_payload,updated_at,late_interest_monthly_pct,late_fine_type,late_fine_value')
       .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId).maybeSingle();
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
@@ -106,6 +106,9 @@ export async function POST(req: Request) {
       const status = clean(body.status);
       const paymentMethod = clean(body.paymentMethod);
       const paidAt = clean(body.paidAt);
+      const previousFees=lateFeeSettings({...current,...providerLateFees(current.raw_payload)});
+      const fees=lateFeeSettings({...previousFees,...Object.fromEntries(['late_interest_monthly_pct','late_fine_type','late_fine_value'].filter(key=>Object.prototype.hasOwnProperty.call(body,key)).map(key=>[key,body[key]]))});
+      const feesChanged=JSON.stringify(fees)!==JSON.stringify(previousFees);
 
       if (!description || description.length > 500) throw new SecurityError('Informe uma descrição válida (até 500 caracteres).', 400);
       if (!Number.isFinite(amount) || amount < 0) throw new SecurityError('Informe um valor válido.', 400);
@@ -152,7 +155,7 @@ export async function POST(req: Request) {
         if (!['PIX', 'BOLETO', 'CREDIT_CARD', 'UNDEFINED'].includes(billingType)) throw new SecurityError('O Asaas só permite Pix, boleto, cartão de crédito ou cliente escolhe neste tipo de atualização. Mantenha a forma de pagamento original.', 400);
         const config = await getIntegrationConfig(profile.law_firm_id, 'asaas');
         if (!config.configured) throw new SecurityError('A integração Asaas não está configurada ou habilitada. Nenhuma alteração foi salva.', 400);
-        asaasUpdated = await updateAsaasPayment(config.baseUrl, config.token, String(current.external_id), { billingType, value: amount, dueDate, description });
+        asaasUpdated = await updateAsaasPayment(config.baseUrl, config.token, String(current.external_id), { billingType, value: amount, dueDate, description, ...(feesChanged?asaasLateFeePayload(fees,previousFees):{}) });
       }
 
       const contractNeedsSplit = Boolean(contractId && contractInstallmentCount > 1 && currentContract &&
@@ -174,7 +177,7 @@ export async function POST(req: Request) {
 
       const effectiveStatus = financialStatus(isAsaasCharge ? (asaasUpdated?.status ? mapAsaasStatus(asaasUpdated.status) : current.status) : status,asaasUpdated?.dueDate||dueDate,previousStatus);
       const effectivePaidAt = isAsaasCharge ? (effectiveStatus === 'pago' ? (String(asaasUpdated?.paymentDate||asaasUpdated?.clientPaymentDate||current.paid_at||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})).slice(0,10)) : null) : (status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null);
-      const updates: Record<string, any> = { contract_id: contractId, amount: isAsaasCharge ? (asaasUpdated?.value ?? amount) : amount, due_date: isAsaasCharge ? (asaasUpdated?.dueDate || dueDate) : (dueDate || null), status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
+      const updates: Record<string, any> = { ...fees, ...(isAsaasCharge?providerLateFees(asaasUpdated):{}), contract_id: contractId, amount: isAsaasCharge ? (asaasUpdated?.value ?? amount) : amount, due_date: isAsaasCharge ? (asaasUpdated?.dueDate || dueDate) : (dueDate || null), status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
       if (isAsaasCharge) {
         updates.billing_type = asaasUpdated?.billingType || current.billing_type;
         updates.integration_status = 'atualizada';
@@ -183,7 +186,7 @@ export async function POST(req: Request) {
       }
       const { data: updated, error } = await admin.from('financial_installments').update(updates)
         .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId)
-        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at,payment_url,invoice_url,bank_slip_url,raw_payload').single();
+        .select('id,contract_id,amount,due_date,status,paid_at,payment_method,billing_type,updated_at,payment_url,invoice_url,bank_slip_url,raw_payload,late_interest_monthly_pct,late_fine_type,late_fine_value').single();
       if (error) throw error;
 
       await recordSecurityEvent({ lawFirmId: profile.law_firm_id, authUserId: session.user.id, eventType: 'finance.installment_edited', entity: 'financial_installment', entityId: installmentId, req, metadata: { before: { amount: Number(current.amount || 0), due_date: current.due_date, status: current.status, paid_at: current.paid_at }, after: { amount, due_date: dueDate || null, status: effectiveStatus, paid_at: updates.paid_at, client_id: clientId || null, description, asaas_synced: isAsaasCharge } } });
