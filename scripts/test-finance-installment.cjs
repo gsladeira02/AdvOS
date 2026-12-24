@@ -3,12 +3,13 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const ts=require('typescript');
 const vm=require('node:vm');
+const rulesCode=ts.transpileModule(readFileSync('src/lib/financeSchedule.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;const rules={};vm.runInNewContext(rulesCode,{exports:rules,Date,Intl});
 const id='f7f91d23-8f91-4381-9c18-b1d523ba11ab';
 const client='40a84a0b-abcd-4e00-a53f-158fb57d7ad4';
 const source=ts.transpileModule(readFileSync('src/app/api/finance/installment/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 function setup(asaas=false,failProvider=false){
  const writes=[],remote=[];
- const record={id,contract_id:'contract',amount:250,status:'pendente',paid_at:null,due_date:'2026-12-20',payment_method:asaas?'pix':'dinheiro',billing_type:asaas?'PIX':null,provider:asaas?'asaas':null,external_id:asaas?'pay_demo':null,raw_payload:{parcela:'Parcela 2/5'},financial_contracts:{description:'Honorários - parcela 2/5',clients:{id:client,name:'Cliente teste'}}};
+ const record={id,contract_id:'contract',amount:250,status:'pendente',paid_at:null,due_date:'2099-12-20',payment_method:asaas?'pix':'dinheiro',billing_type:asaas?'PIX':null,provider:asaas?'asaas':null,external_id:asaas?'pay_demo':null,raw_payload:{parcela:'Parcela 2/5'},financial_contracts:{description:'Honorários - parcela 2/5',clients:{id:client,name:'Cliente teste'}}};
  const contract={id:'contract',description:'Honorários - parcela 2/5',client_id:client,total_amount:250};
  class Query{
   constructor(table){this.table=table}
@@ -29,10 +30,11 @@ function setup(asaas=false,failProvider=false){
   '@/lib/security':{readJsonBody:async req=>req.json(),SecurityError,publicErrorMessage:e=>e.message},
   '@/lib/audit':{recordSecurityEvent:async()=>{}},
   '@/lib/integrations':{getIntegrationConfig:async()=>({configured:true,token:'mock',baseUrl:'https://sandbox.invalid'})},
+  '@/lib/financeSchedule':rules,
   '@/lib/finance':{paymentMethodFromBillingType:type=>type==='PIX'?'pix':'boleto'},
  };
- vm.runInNewContext(source,{exports,require:key=>dependencies[key],URL,Date,fetch:async(url,options)=>{remote.push({url,method:options.method,data:JSON.parse(options.body)});return {ok:!failProvider,json:async()=>failProvider?{errors:[{description:'Bloqueada'}]}:{id:'pay_demo',status:'PENDING',value:300,dueDate:'2026-12-22',billingType:'BOLETO'}}}});
- const body={installmentId:id,action:'edit',description:'Descrição atualizada',amount:300,dueDate:'2026-12-22',status:'pendente',paymentMethod:asaas?'boleto':'dinheiro',clientId:'malicious-change'};
+ vm.runInNewContext(source,{exports,require:key=>dependencies[key],URL,Date,fetch:async(url,options)=>{remote.push({url,method:options.method,data:JSON.parse(options.body)});return {ok:!failProvider,json:async()=>failProvider?{errors:[{description:'Bloqueada'}]}:{id:'pay_demo',status:'PENDING',value:300,dueDate:'2099-12-22',billingType:'BOLETO'}}}});
+ const body={installmentId:id,action:'edit',description:'Descrição atualizada',amount:300,dueDate:'2099-12-22',status:'pendente',paymentMethod:asaas?'boleto':'dinheiro',clientId:'malicious-change'};
  return {exports,writes,remote,body,record,req:()=>({json:async()=>body})};
 }
 test('GET loads selected charge including linked client and existing installment',async()=>{

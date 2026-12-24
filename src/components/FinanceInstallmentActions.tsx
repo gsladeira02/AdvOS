@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil, Save, Trash2, X } from 'lucide-react';
+import {financialStatus,allowedFinancialStatus} from '@/lib/financeSchedule';
 import { PAYMENT_METHOD_OPTIONS } from '@/lib/finance';
 
 type ClientOption = { id: string; name: string };
@@ -45,7 +46,7 @@ export function FinanceInstallmentActions({ installmentId,paymentMethod:initialM
   catch(e:any){setError(e?.message||'Falha ao salvar.');}finally{setBusy(false);locked.current=false;}
  }
  async function remove(){if(locked.current||!window.confirm('Excluir esta cobrança do ADV-OS? Esta ação não cancela a cobrança no Asaas.'))return;locked.current=true;setBusy(true);setError('');try{await request({action:'delete'});onDeleted?.();if(!onDeleted)window.location.reload();}catch(e:any){setError(e?.message||'Falha ao excluir.');}finally{setBusy(false);locked.current=false;}}
- function change<K extends keyof Details>(key:K,value:Details[K]){setForm(v=>v?{...v,[key]:value}:v);}
+ function change<K extends keyof Details>(key:K,value:Details[K]){setForm(v=>{if(!v)return v;const next={...v,[key]:value};if(key==='dueDate'&&!isAsaas)next.status=financialStatus(next.status,next.dueDate,v.status);return next;});}
  const statusOptions=[['pendente','Aguardando pagamento'],['atrasado','Em atraso'],['pago','Pagamento recebido'],['cancelado','Cancelado']];
  return <>
  <div className={compact?'flex items-center gap-1.5':'space-y-1.5'}>
@@ -64,7 +65,7 @@ export function FinanceInstallmentActions({ installmentId,paymentMethod:initialM
  {form.installmentLabel&&<label><span className="label mb-1 block">Parcela vinculada</span><input className="input compact-input w-full bg-slate-50" value={form.installmentLabel} readOnly/></label>}
  <label><span className="label mb-1 block">Valor (R$)</span><input className="input compact-input w-full" type="number" min={isAsaas?'0.01':'0'} step="0.01" required value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>
  <label><span className="label mb-1 block">Vencimento</span><input className="input compact-input w-full" type="date" required={isAsaas} value={form.dueDate} onChange={e=>change('dueDate',e.target.value)}/></label>
- <label><span className="label mb-1 block">Status {isAsaas?'(Asaas)':''}</span><select className="input compact-input w-full" disabled={isAsaas} value={form.status} onChange={e=>change('status',e.target.value)}>{!statusOptions.some(([v])=>v===form.status)&&<option value={form.status}>{form.status}</option>}{statusOptions.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <label><span className="label mb-1 block">Status {isAsaas?'(Asaas)':''}</span><select className="input compact-input w-full" disabled={isAsaas} value={form.status} onChange={e=>change('status',e.target.value)}>{!statusOptions.some(([v])=>v===form.status)&&<option value={form.status}>{form.status}</option>}{statusOptions.map(([v,l])=><option key={v} value={v} disabled={!allowedFinancialStatus(v,form.dueDate,form.status)}>{l}</option>)}</select></label>
  <label><span className="label mb-1 block">Forma de pagamento</span><select className="input compact-input w-full" value={form.paymentMethod} onChange={e=>change('paymentMethod',e.target.value)}>{PAYMENT_METHOD_OPTIONS.filter(([v])=>!isAsaas||['','pix','boleto','cartao_credito','cliente_escolhe'].includes(v)).map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select></label>
  {(form.status==='pago'||form.paidAt)&&<label><span className="label mb-1 block">Data do pagamento</span><input className="input compact-input w-full" type="date" readOnly={isAsaas} value={form.paidAt} onChange={e=>change('paidAt',e.target.value)}/></label>}
  {isAsaas&&<p className="sm:col-span-2 text-xs text-slate-500">O status e a parcela vinculada são controlados pelo Asaas.</p>}

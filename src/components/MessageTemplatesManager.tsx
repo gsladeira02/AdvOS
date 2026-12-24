@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { CheckCircle2, Copy, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Copy, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { TablePagination } from '@/components/TablePagination';
 
 export type MessageTemplateRow = {
@@ -14,6 +14,7 @@ export type MessageTemplateRow = {
   active?: boolean;
   meta_template_name?: string | null;
   meta_template_language?: string | null;
+  meta_sync_status?:string|null;meta_sync_ready?:boolean|null;
 };
 
 const categories = [
@@ -88,6 +89,16 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
   const [feedback, setFeedback] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [syncing,setSyncing]=useState(false);
+  useEffect(()=>{setTemplates(initialTemplates||[]);},[initialTemplates]);
+  async function sync(){
+    setSyncing(true);setFeedback(null);
+    try{const response=await fetch('/api/message-templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({manual:true})});const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Falha ao sincronizar.');
+      setTemplates(result.templates);onTemplatesChange?.(result.templates);
+      setFeedback(result.skipped?'Modelos atualizados recentemente.':result.imported+' importado(s), '+result.updated+' atualizado(s).'+(result.review?' '+result.review+' precisam de revisão das variáveis.':''));
+    }catch(e:any){setFeedback(e.message||'Falha ao sincronizar.');}finally{setSyncing(false);}
+  }
 
   const filtered = useMemo(() => {
     const term = normalize(search);
@@ -245,7 +256,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
         <div className="border-b border-[#e6dccb] bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-black text-slate-950">Modelos salvos</h2>
+              <h2 className="text-sm font-black text-slate-950">Modelos salvos</h2><button type="button" className="btn btn-secondary mt-2" disabled={syncing} onClick={()=>void sync()}><RefreshCw size={14}/>{syncing?"Sincronizando…":"Sincronizar com a Meta"}</button>
               <p className="text-xs text-slate-500">{filtered.length} de {templates.length} {templates.length === 1 ? 'modelo' : 'modelos'}.</p>
             </div>
             <div className="grid w-full gap-2 md:w-auto md:grid-cols-[240px_180px]">
@@ -270,6 +281,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
                 <th>Categoria</th>
                 <th>Status</th>
                 <th>Template Meta</th>
+                <th>Status Meta</th>
                 <th>Idioma</th>
                 <th>Mensagem</th>
                 <th className="text-center">Ações</th>
@@ -283,6 +295,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
                   <td className="w-[150px]"><select className="sheet-input" value={template.category || 'geral'} onChange={(event) => patchTemplate(template.id, { category: event.target.value })}>{categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></td>
                   <td className="w-[110px]"><select className="sheet-input" value={template.active === false ? 'false' : 'true'} onChange={(event) => patchTemplate(template.id, { active: event.target.value === 'true' })}><option value="true">Ativo</option><option value="false">Inativo</option></select></td>
                   <td className="w-[180px]"><input className="sheet-input" value={template.meta_template_name || ''} onChange={(event) => patchTemplate(template.id, { meta_template_name: event.target.value })} placeholder="cobranca_vencida" /></td>
+                  <td className="w-[140px] text-xs">{template.meta_template_name?(template.meta_sync_status==='APPROVED'?(template.meta_sync_ready===false?'Revisar variáveis':'Aprovado'):({PENDING:'Em análise',REJECTED:'Reprovado',PAUSED:'Pausado',DISABLED:'Desativado',DELETED:'Removido'} as Record<string,string>)[template.meta_sync_status||'']||template.meta_sync_status||'Não sincronizado'):'Local'}</td>
                   <td className="w-[90px]"><input className="sheet-input" value={template.meta_template_language || 'pt_BR'} onChange={(event) => patchTemplate(template.id, { meta_template_language: event.target.value })} /></td>
                   <td><textarea className="sheet-input min-h-[58px] resize-y leading-relaxed" value={template.body || ''} onChange={(event) => patchTemplate(template.id, { body: event.target.value })} /></td>
                   <td className="w-[132px] text-center">

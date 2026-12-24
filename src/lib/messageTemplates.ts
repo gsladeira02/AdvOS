@@ -60,7 +60,7 @@ const canonicalOrder = [
 ];
 
 // A ordem é a do corpo aprovado na Meta, não a ordem genérica dos campos.
-const chargeTemplateOrders: Record<string, string[]> = {
+export const chargeTemplateOrders: Record<string, string[]> = {
   cobranca_vencida: ['primeiro_nome', 'usuario', 'vencimento', 'valor', 'parcela'],
   lembrete_pagamento: ['primeiro_nome', 'parcela', 'valor', 'vencimento'],
   cobranca_vencendo_hoje: ['primeiro_nome', 'parcela', 'valor', 'vencimento'],

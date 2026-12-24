@@ -4,6 +4,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { readJsonBody, SecurityError, publicErrorMessage } from '@/lib/security';
 import { recordSecurityEvent } from '@/lib/audit';
 import { getIntegrationConfig } from '@/lib/integrations';
+import { financialStatus, allowedFinancialStatus, validDate } from '@/lib/financeSchedule';
 import { paymentMethodFromBillingType } from '@/lib/finance';
 
 export const dynamic = 'force-dynamic';
@@ -67,7 +68,7 @@ export async function GET(req: Request) {
     if(error) throw error;
     if(!data) throw new SecurityError('Cobrança não encontrada.',404);
     const {raw_payload, financial_contracts, ...installment}=data;
-    return NextResponse.json({ok:true, installment:{...installment,financial_contracts,installmentLabel:
+    return NextResponse.json({ok:true, installment:{...installment,status:financialStatus(installment.status,installment.due_date,installment.status),financial_contracts,installmentLabel:
       String(raw_payload?.parcela||raw_payload?.Parcela||raw_payload?.installmentNumber||raw_payload?.payment?.installmentNumber||'')}});
   } catch(error:any) {
     return NextResponse.json({ok:false,error:publicErrorMessage(error,'Não foi possível carregar a cobrança.')},{status:error instanceof SecurityError?error.status:400});
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
 
       if (!description || description.length > 500) throw new SecurityError('Informe uma descrição válida (até 500 caracteres).', 400);
       if (!Number.isFinite(amount) || amount < 0) throw new SecurityError('Informe um valor válido.', 400);
-      if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new SecurityError('Data de vencimento inválida.', 400);
+      if (dueDate && !validDate(dueDate)) throw new SecurityError('Data de vencimento inválida.', 400);
       if (!ALLOWED_STATUS.has(status)) throw new SecurityError('Status financeiro inválido.', 400);
       if (!ALLOWED_PAYMENT_METHODS.has(paymentMethod)) throw new SecurityError('Forma de pagamento inválida.', 400);
       if (status === 'pago' && paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) throw new SecurityError('Data de pagamento inválida.', 400);
@@ -136,6 +137,10 @@ export async function POST(req: Request) {
       }
 
       const isAsaasCharge = String(current.provider || '').toLowerCase() === 'asaas' && Boolean(current.external_id);
+      const previousStatus=financialStatus(current.status,current.due_date,current.status);
+      const changedDue=dueDate!==String(current.due_date||'');
+      if(!isAsaasCharge && !changedDue && !allowedFinancialStatus(status,dueDate,previousStatus))throw new SecurityError('O status deve respeitar o vencimento; cobranças vencidas só podem passar para pagamento recebido.',400);
+      if(!isAsaasCharge && status==='cancelado' && previousStatus==='atrasado')throw new SecurityError('Uma cobrança vencida não pode ser cancelada por aqui.',400);
       let asaasUpdated: any = null;
       if (isAsaasCharge) {
         const existingClientId = String(currentContract?.client_id || '');
@@ -167,7 +172,7 @@ export async function POST(req: Request) {
         if (contractError) throw contractError;
       }
 
-      const effectiveStatus = isAsaasCharge ? (asaasUpdated?.status ? mapAsaasStatus(asaasUpdated.status) : current.status) : status;
+      const effectiveStatus = financialStatus(isAsaasCharge ? (asaasUpdated?.status ? mapAsaasStatus(asaasUpdated.status) : current.status) : status,asaasUpdated?.dueDate||dueDate,previousStatus);
       const effectivePaidAt = isAsaasCharge ? (effectiveStatus === 'pago' ? (String(asaasUpdated?.paymentDate||asaasUpdated?.clientPaymentDate||current.paid_at||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})).slice(0,10)) : null) : (status === 'pago' ? (paidAt || current.paid_at || new Date().toISOString().slice(0, 10)) : null);
       const updates: Record<string, any> = { contract_id: contractId, amount: isAsaasCharge ? (asaasUpdated?.value ?? amount) : amount, due_date: isAsaasCharge ? (asaasUpdated?.dueDate || dueDate) : (dueDate || null), status: effectiveStatus, paid_at: effectivePaidAt, payment_method: isAsaasCharge ? (paymentMethodFromBillingType(asaasUpdated?.billingType || current.billing_type) || current.payment_method) : (paymentMethod || null), updated_at: new Date().toISOString() };
       if (isAsaasCharge) {

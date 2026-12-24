@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { readJsonBody, SecurityError, publicErrorMessage } from '@/lib/security';
+import { allowedFinancialStatus,financialStatus } from '@/lib/financeSchedule';
 import { recordSecurityEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     const admin = createAdminSupabase();
     const { data: current, error: currentError } = await admin
       .from('financial_installments')
-      .select('id,status,paid_at,amount,provider,external_id')
+      .select('id,status,paid_at,amount,provider,external_id,due_date')
       .eq('law_firm_id', profile.law_firm_id)
       .eq('id', installmentId)
       .maybeSingle();
@@ -42,6 +43,8 @@ export async function POST(req: Request) {
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
     if (String(current.provider || '').toLowerCase() === 'asaas' && current.external_id) throw new SecurityError('O status desta cobrança é controlado pelo Asaas e será sincronizado automaticamente pelo webhook.', 400);
+
+    if(!allowedFinancialStatus(status,current.due_date,financialStatus(current.status,current.due_date,current.status)))throw new SecurityError('O status deve respeitar o vencimento; cobranças vencidas só podem passar para pagamento recebido.',400);
 
     const updates: Record<string, any> = {
       status,
