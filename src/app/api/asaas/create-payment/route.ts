@@ -1,4 +1,4 @@
-import {financialStatus} from '@/lib/financeSchedule';
+import {financialStatus,lateFeeSettings,asaasLateFeePayload,providerLateFees} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import { safeInternalPath } from '@/lib/security';
 import { getCurrentProfile } from '@/lib/current';
@@ -100,6 +100,7 @@ export async function POST(req: Request) {
       value: Number(installment.amount || 0),
       description: installment.financial_contracts?.description || 'Honorários advocatícios',
       externalReference: installment.id,
+      ...asaasLateFeePayload(lateFeeSettings(installment)),
     };
 
     const payment = installment.external_id
@@ -115,6 +116,7 @@ export async function POST(req: Request) {
       billing_type: payment.billingType || billingType,
       payment_method: paymentMethodFromBillingType(payment.billingType || billingType),
       raw_payload: payment,
+      ...providerLateFees(payment),
       updated_at: new Date().toISOString(),
     }).eq('id', installment.id).eq('law_firm_id', profile.law_firm_id);
 

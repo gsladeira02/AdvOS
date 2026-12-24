@@ -55,3 +55,11 @@ test('Asaas status cannot be changed locally',async()=>{
 test('stale editor is rejected before any provider or database mutation',async()=>{
  const s=setup(true);s.body.expectedUpdatedAt='old-version';const r=await s.exports.POST(s.req());assert.equal(r.status,409);assert.equal(s.writes.length,0);assert.equal(s.remote.length,0);
 });
+test('editing a local charge saves the configured fees without modifying its principal',async()=>{
+ const s=setup();Object.assign(s.body,{amount:250,late_interest_monthly_pct:'2.50',late_fine_type:'fixed',late_fine_value:'25'});
+ const r=await s.exports.POST(s.req());assert.equal(r.status,200);assert.equal(r.data.installment.amount,250);assert.equal(r.data.installment.late_interest_monthly_pct,2.5);assert.equal(r.data.installment.late_fine_value,25);
+});
+test('editing Asaas forwards explicit fixed fine and monthly interest',async()=>{
+ const s=setup(true);Object.assign(s.body,{late_interest_monthly_pct:2,late_fine_type:'fixed',late_fine_value:25});
+ const r=await s.exports.POST(s.req());assert.equal(r.status,200);assert.deepEqual(s.remote[0].data.interest,{value:2});assert.deepEqual(s.remote[0].data.fine,{value:25,type:'FIXED'});
+});

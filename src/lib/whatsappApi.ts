@@ -1,6 +1,7 @@
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { safeIntegrationBaseUrl } from '@/lib/integrations';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
+import { metaMapping, normalizeMetaClientParameters } from '@/lib/metaTemplateSyncRules';
 import { validateApprovedTemplate, validateTemplateParameters } from '@/lib/metaTemplateValidation';
 
 export type WhatsAppConfig = {
@@ -145,11 +146,12 @@ export async function getWhatsAppConfig(lawFirmId: string): Promise<WhatsAppConf
 export async function assertWhatsappRecipientClient(lawFirmId:string, clientId:string|null|undefined, phone:string) {
   if(!clientId)return;
   const admin=createAdminSupabase();
-  const {data:client,error}=await admin.from('clients').select('id,phone,whatsapp')
+  const {data:client,error}=await admin.from('clients').select('id,phone,whatsapp,name')
     .eq('law_firm_id',lawFirmId).eq('id',clientId).maybeSingle();
   if(error||!client||![client.phone,client.whatsapp].some(value=>normalizeBrazilPhone(value||'')===phone)) {
     throw new Error('O telefone não corresponde ao cliente informado.');
   }
+  return client;
 }
 
 export class MetaSendRejectedError extends Error {}
@@ -280,7 +282,7 @@ export async function sendWhatsAppTemplate(input: {
   }
 
   const to = normalizeBrazilPhone(input.to);
-  await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
+  const recipient=await assertWhatsappRecipientClient(input.lawFirmId,input.clientId,to);
   if (!to) throw new Error('Telefone/WhatsApp do cliente não informado.');
 
   const templateName = normalizeTemplateName(input.templateName);
@@ -298,15 +300,24 @@ export async function sendWhatsAppTemplate(input: {
     },
   };
 
-  let parameterNames:string[]|undefined;
+  let parameterNames:string[]|undefined,parameters=input.parameters||[],renderedBody=input.renderedBody;
   if(input.validateApproved){
-    const parameters=input.parameters||[];
     if(config.wabaId){
       const query=new URLSearchParams({name:templateName,fields:'name,language,status,components',limit:'100'});
       const verification=await fetch(`${config.baseUrl}/${config.wabaId}/message_templates?${query}`,{headers:{Authorization:`Bearer ${config.token}`},cache:'no-store'});
       const approved=await verification.json().catch(()=>({}));
       if(!verification.ok)throw new Error('Não foi possível validar o modelo na Meta. Verifique a permissão whatsapp_business_management em Integrações.');
-      parameterNames=validateApprovedTemplate(approved.data?.find((entry:any)=>entry.name===templateName&&entry.language===cleanTemplateLanguage(input.language)),parameters);
+      const official=approved.data?.find((entry:any)=>entry.name===templateName&&entry.language===cleanTemplateLanguage(input.language));
+      if(official){
+        let local:{body:string}|undefined;
+        if(!metaMapping(official).ready){
+          const {data,error}=await createAdminSupabase().from('message_templates').select('body').eq('law_firm_id',input.lawFirmId).eq('meta_template_name',templateName).eq('meta_template_language',cleanTemplateLanguage(input.language)).eq('active',true).limit(1).maybeSingle();
+          if(!error&&data)local=data;
+        }
+        const normalized=normalizeMetaClientParameters(official,parameters,local,recipient?.name);
+        parameters=normalized.parameters;renderedBody=normalized.body||renderedBody;
+      }
+      parameterNames=validateApprovedTemplate(official,parameters);
     }else{
       // Older setups may omit the WABA ID. Validate the saved body before sending;
       // the Meta send endpoint remains authoritative for approval and language.
@@ -315,10 +326,12 @@ export async function sendWhatsAppTemplate(input: {
       if(error)throw new Error('Não foi possível validar os parâmetros do modelo salvo.');
       const local=data?.find(entry=>cleanTemplateLanguage(entry.meta_template_language)===cleanTemplateLanguage(input.language));
       if(!local)throw new Error('Cadastre o modelo oficial e o idioma em Modelos de mensagem.');
+      const normalized=normalizeMetaClientParameters({name:templateName,components:[{type:'BODY',text:local.body}]},parameters,local,recipient?.name);
+      parameters=normalized.parameters;renderedBody=normalized.body||renderedBody;
       validateTemplateParameters(local.body,parameters);
     }
   }
-  const components = templateComponents(input.parameters,parameterNames);
+  const components = templateComponents(parameters,parameterNames);
   if (components) payloadBody.template.components = components;
 
   const endpoint = `${config.baseUrl}/${config.phoneNumberId}/messages`;
@@ -343,7 +356,7 @@ export async function sendWhatsAppTemplate(input: {
   if(!externalId)throw new Error('A Meta não confirmou o identificador da mensagem. Confira a conversa antes de reenviar.');
   const admin = createAdminSupabase();
   const conversation = await getOrCreateConversation({ lawFirmId: input.lawFirmId, clientId: input.clientId, phone: to });
-  const body = String(input.renderedBody || `[Template oficial: ${templateName}]`).trim();
+  const body = String(renderedBody || `[Template oficial: ${templateName}]`).trim();
 
   let { data: savedMessage, error: savedMessageError } = await admin.from('whatsapp_messages').insert({
     law_firm_id: input.lawFirmId,
@@ -359,7 +372,7 @@ export async function sendWhatsAppTemplate(input: {
       ...payload,
       advos_template_name: templateName,
       advos_template_language: cleanTemplateLanguage(input.language),
-      advos_template_parameters: input.parameters || [],
+      advos_template_parameters: parameters,
       ...(input.dispatch?.callbackData?.startsWith('advos-schedule:')?{advos:{scheduled:true,job_id:input.dispatch.callbackData.slice('advos-schedule:'.length)}}:{}),
     },
   }).select('*').single();

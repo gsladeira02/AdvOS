@@ -9,6 +9,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { DEFAULT_MESSAGE_TEMPLATES } from '@/lib/messageTemplates';
 import {templateAvailable} from '@/lib/metaTemplateAvailability';
 import { FinanceChargeForm } from '@/components/FinanceChargeForm';
+import { chargeBreakdown } from '@/lib/financeSchedule';
 import { reconcileFinancialStatus } from '@/lib/financeReconcile';
 
 export default async function Financeiro() {
@@ -47,11 +48,11 @@ export default async function Financeiro() {
 
   const total = installments
     .filter((i: any) => i.status !== 'pago')
-    .reduce((s: number, i: any) => s + Number(i.amount || 0), 0);
+    .reduce((s: number, i: any) => s + chargeBreakdown(i).total, 0);
 
   const overdueTotal = installments
     .filter((i: any) => i.status === 'atrasado')
-    .reduce((s: number, i: any) => s + Number(i.amount || 0), 0);
+    .reduce((s: number, i: any) => s + chargeBreakdown(i).total, 0);
 
   return (
     <div>

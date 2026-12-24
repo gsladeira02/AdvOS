@@ -87,3 +87,10 @@ test('modelo sinaliza data de pagamento ausente em vez de usar vencimento',()=>{
  const result=prepareMessageTemplate('{{1}} {{2}} {{3}} {{4}}',values,{meta_template_name:'pagamento_confirmado'});
  assert(result.missing.includes('data_pagamento'));assert.equal(result.parameters[3],'—');
 });
+
+test('names are formatted in preview and actual template parameters even with stale uppercase records',()=>{
+ const result=prepareMessageTemplate('Olá {{primeiro_nome}}, cliente {{cliente}}. Valor: {{valor}}.',{...values,cliente:'JOÃO DA SILVA',primeiro_nome:'JOÃO'});
+ assert.deepEqual(result.parameters,['João','João da Silva','R$ 250,00']);
+ assert.equal(result.message,'Olá João, cliente João da Silva. Valor: R$ 250,00.');
+ const names=prepareMessageTemplate('Olá {{primeiro_nome}}. {{cliente}}',{cliente:"ÉRICA D'ÁVILA"});assert.deepEqual(names.parameters,['Érica',"Érica D'Ávila"]);
+});
