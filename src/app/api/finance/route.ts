@@ -1,53 +1,28 @@
 import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
-
-const ALLOWED_STATUS = new Set(['pendente', 'atrasado', 'pago']);
-
-function todayBrazil() {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${map.year}-${map.month}-${map.day}`;
-}
+import { installmentSchedule, financialStatus,todayBrazil } from '@/lib/financeSchedule';
+import { safeInternalPath } from '@/lib/security';
+import { PAYMENT_METHOD_OPTIONS } from '@/lib/finance';
 
 export async function POST(req: Request) {
   const { profile } = await getCurrentProfile();
-  const f = await req.formData();
   const admin = createAdminSupabase();
-  const amount = Number(f.get('amount') || 0);
-  const requestedStatus = String(f.get('status') || 'pendente').trim();
-  const status = ALLOWED_STATUS.has(requestedStatus) ? requestedStatus : 'pendente';
-  const paymentMethod = String(f.get('payment_method') || '').trim() || null;
-  const redirectTo = String(f.get('redirect_to') || '/app/financeiro').trim();
-
-  const { data: contract, error: contractError } = await admin.from('financial_contracts').insert({
-    law_firm_id: profile.law_firm_id,
-    client_id: f.get('client_id') || null,
-    description: f.get('description'),
-    total_amount: Number.isFinite(amount) ? amount : 0,
-    status: 'ativo',
-  }).select('id').single();
-
-  if (contractError || !contract?.id) {
-    return NextResponse.json({ error: 'Não foi possível criar o contrato financeiro.' }, { status: 400 });
-  }
-
-  const { error: installmentError } = await admin.from('financial_installments').insert({
-    law_firm_id: profile.law_firm_id,
-    contract_id: contract.id,
-    amount: Number.isFinite(amount) ? amount : 0,
-    due_date: f.get('due_date') || null,
-    status,
-    paid_at: status === 'pago' ? todayBrazil() : null,
-    payment_method: paymentMethod,
-  });
-
-  if (installmentError) return NextResponse.json({ error: 'Não foi possível criar a parcela.' }, { status: 400 });
-  const safeRedirect = redirectTo.startsWith('/app/') ? redirectTo : '/app/financeiro';
-  return NextResponse.redirect(new URL(safeRedirect, req.url), 303);
+  try {
+    const f=await req.formData(), clientId=String(f.get('client_id')||''), description=String(f.get('description')||'').trim(), paymentMethod=String(f.get('payment_method')||'');
+    if(!description||description.length>500)throw new Error('Informe uma descrição válida.');
+    if(!PAYMENT_METHOD_OPTIONS.some(([v])=>v===paymentMethod))throw new Error('Forma de pagamento inválida.');
+    if(clientId){const {data,error}=await admin.from('clients').select('id').eq('law_firm_id',profile.law_firm_id).eq('id',clientId).maybeSingle();if(error||!data)throw new Error('Cliente inválido.');}
+    const schedule=installmentSchedule(String(f.get('amount')||''),Number(f.get('installment_count')||1),String(f.get('due_date')||''),String(f.get('schedule_mode')||'monthly'),Number(f.get('interval_days')||30));
+    const today=todayBrazil(),requested=String(f.get('status')||'pendente');
+    if(requested==='atrasado'&&schedule.some(p=>p.due_date>=today))throw new Error('Não é permitido marcar vencimentos futuros ou de hoje como em atraso.');
+    const {data:contract,error}=await admin.from('financial_contracts').insert({law_firm_id:profile.law_firm_id,client_id:clientId||null,description,total_amount:Number(f.get('amount')),status:'ativo'}).select('id').single();
+    if(error||!contract)throw new Error('Não foi possível criar o contrato financeiro.');
+    const {error:insertError}=await admin.from('financial_installments').insert(schedule.map(p=>{
+      const status=financialStatus(requested==='pago'?'pago':'pendente',p.due_date,undefined,today);
+      return {law_firm_id:profile.law_firm_id,contract_id:contract.id,amount:p.amount,due_date:p.due_date,status,paid_at:status==='pago'?today:null,payment_method:paymentMethod||null,raw_payload:{parcela:p.number+'/'+p.count}};
+    }));
+    if(insertError){await admin.from('financial_contracts').delete().eq('law_firm_id',profile.law_firm_id).eq('id',contract.id);throw new Error('Não foi possível cadastrar as parcelas.');}
+    return NextResponse.redirect(new URL(safeInternalPath(String(f.get('redirect_to')||''),'/app/financeiro'),req.url),303);
+  }catch(error:any){return NextResponse.json({error:error?.message||'Não foi possível cadastrar a cobrança.'},{status:400});}
 }

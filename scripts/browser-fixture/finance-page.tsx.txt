@@ -1,0 +1,3 @@
+'use client';
+import {FinanceChargeForm} from '@/components/FinanceChargeForm';
+export default function Page(){return <main className="p-5"><FinanceChargeForm clients={[{id:'fixture',name:'Cliente de teste'}]}/></main>}

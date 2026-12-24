@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse,after } from 'next/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { firstTextFromInboundMessage, getOrCreateConversation, getWhatsAppConfig } from '@/lib/whatsappApi';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
@@ -8,6 +8,7 @@ import { attachWhatsappMediaToClientFolder, ensureWhatsappLead } from '@/lib/wha
 import { optimizeStoredDocument } from '@/lib/documentOptimization';
 import { sendLeadAutoReplies } from '@/lib/whatsappAutoReplies';
 import { googleAttributionFromInboundText, markTrackingClickMatched, metaAttributionFromMessage, stripTrackingReference } from '@/lib/leadAttribution';
+import { syncMetaTemplates } from '@/lib/metaTemplateSync';
 import { recordWhatsappEvent } from '@/lib/whatsappOperations';
 
 export const dynamic = 'force-dynamic';
@@ -199,6 +200,11 @@ export async function POST(req: Request) {
   for (const entry of payload?.entry || []) {
     for (const change of entry?.changes || []) {
       const value = change?.value || {};
+      if(['message_template_status_update','message_template_quality_update','message_template_components_update'].includes(change?.field)){
+        const firm=(integrations||[]).find(row=>digits(row.raw_settings?.waba_id)===digits(entry?.id)&&digits(entry?.id));
+        if(firm?.law_firm_id)after(()=>syncMetaTemplates(firm.law_firm_id).catch(()=>{}));
+        continue;
+      }
       const phoneNumberId = value?.metadata?.phone_number_id;
       const firmIntegration = findFirmByPhoneNumberId(integrations || [], phoneNumberId);
       if (!firmIntegration?.law_firm_id) continue;

@@ -1,9 +1,11 @@
-import { NextResponse } from 'next/server';
+import {templateAvailable} from '@/lib/metaTemplateAvailability';
+import { NextResponse,after } from 'next/server';
 import { createHmac,timingSafeEqual } from 'node:crypto';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { sendWhatsAppText,sendWhatsAppTemplate,MetaSendRejectedError } from '@/lib/whatsappApi';
 import { normalizeBrazilPhone } from '@/lib/whatsapp';
 import { inCustomerCareWindow,schedulerConfigured } from '@/lib/whatsappScheduling';
+import { syncMetaTemplates } from '@/lib/metaTemplateSync';
 import { recordSecurityEvent } from '@/lib/audit';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
@@ -19,6 +21,11 @@ function authorized(req:Request){
 export async function POST(req:Request){
   if(!authorized(req))return NextResponse.json({ok:false},{status:401});
   const admin=createAdminSupabase();
+  // Existing signed production scheduler also keeps the Meta catalog current.
+  after(async()=>{try{
+    const {data,error}=await admin.from('integration_settings').select('law_firm_id').eq('provider','whatsapp').eq('enabled',true);
+    if(!error)for(const row of data||[])await syncMetaTemplates(row.law_firm_id).catch(()=>console.warn('Meta template catalog sync failed'));
+  }catch{}});
   try{
     const {error:heartbeatError}=await admin.from('whatsapp_scheduler_heartbeat').upsert({id:true,last_seen_at:new Date().toISOString()});
     if(heartbeatError)throw heartbeatError;
@@ -44,8 +51,8 @@ export async function POST(req:Request){
         if(!(inbound||[]).some(row=>inCustomerCareWindow(row.raw_payload?.timestamp)))throw new Error('Janela de 24 horas encerrada. Agende um modelo oficial aprovado.');
         const result=await sendWhatsAppText({...common,message:job.body});externalId=result.externalId;
       }else if(job.mode==='template'){
-        const {data:template,error:templateError}=await admin.from('message_templates').select('id').eq('law_firm_id',job.law_firm_id).eq('meta_template_name',job.template_name).eq('meta_template_language',job.template_language).eq('active',true).limit(1).maybeSingle();
-        if(templateError||!template)throw new Error('O modelo não está mais ativo.');
+        const {data:template,error:templateError}=await admin.from('message_templates').select('id,meta_template_name,meta_sync_status,meta_sync_ready').eq('law_firm_id',job.law_firm_id).eq('meta_template_name',job.template_name).eq('meta_template_language',job.template_language).eq('active',true).limit(1).maybeSingle();
+        if(templateError||!template||!templateAvailable(template))throw new Error('O modelo não está mais ativo.');
         const result=await sendWhatsAppTemplate({...common,templateName:job.template_name,language:job.template_language,parameters:job.template_parameters,renderedBody:job.body,validateApproved:true});externalId=result.externalId;
       }else throw new Error('Tipo de agendamento inválido.');
       if(!externalId)throw new Error('Sem identificador confirmado pela Meta.');

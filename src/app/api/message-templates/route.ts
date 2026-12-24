@@ -111,6 +111,13 @@ export async function POST(req: Request) {
       .toLowerCase();
     const metaTemplateLanguage = String(form.meta_template_language || form.metaTemplateLanguage || 'pt_BR').trim() || 'pt_BR';
 
+    if(metaTemplateName){
+      let duplicate=admin.from('message_templates').select('id').eq('law_firm_id',profile.law_firm_id).eq('meta_template_name',metaTemplateName).eq('meta_template_language',metaTemplateLanguage);
+      if(id)duplicate=duplicate.neq('id',id);
+      const {data,error}=await duplicate.limit(1).maybeSingle();
+      if(error)throw new Error('Não foi possível verificar a duplicidade.');
+      if(data&&!id)throw new Error('Este modelo Meta e idioma já estão cadastrados.');
+    }
     const payload = {
       law_firm_id: profile.law_firm_id,
       name,
@@ -125,6 +132,12 @@ export async function POST(req: Request) {
     };
 
     let saved: any = null;
+    if(id){
+      const {data:previous,error}=await admin.from('message_templates').select('meta_template_name,meta_template_language,body').eq('law_firm_id',profile.law_firm_id).eq('id',id).maybeSingle();
+      if(error||!previous)throw new Error('Modelo não encontrado.');
+      if(previous.meta_template_name!==payload.meta_template_name||previous.meta_template_language!==payload.meta_template_language)Object.assign(payload,{meta_sync_status:null,meta_sync_ready:true});
+    }
+
     if (id) {
       const { data, error } = await admin
         .from('message_templates')

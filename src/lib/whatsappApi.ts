@@ -258,7 +258,7 @@ export async function sendWhatsAppText(input: {
     .eq('id', conversation.id)
     .eq('law_firm_id', input.lawFirmId);
 
-  return { payload, externalId, conversationId: conversation.id, message: savedMessage };
+  return { apiSent: true, payload, externalId, conversationId: conversation.id, message: savedMessage };
 }
 
 
@@ -379,7 +379,7 @@ export async function sendWhatsAppTemplate(input: {
     .eq('id', conversation.id)
     .eq('law_firm_id', input.lawFirmId);
 
-  return { payload, externalId, conversationId: conversation.id, message: savedMessage };
+  return { apiSent: true, payload, externalId, conversationId: conversation.id, message: savedMessage };
 }
 
 
@@ -596,7 +596,7 @@ export async function sendWhatsAppMediaBuffer(input: {
     .eq('id', conversation.id)
     .eq('law_firm_id', input.lawFirmId);
 
-  return { payload, externalId, conversationId: conversation.id, type, message: savedMessage, mediaId };
+  return { apiSent: true, payload, externalId, conversationId: conversation.id, type, message: savedMessage, mediaId };
 }
 
 export async function sendWhatsAppMedia(input: {
@@ -683,7 +683,7 @@ export async function sendWhatsAppMedia(input: {
     .eq('id', conversation.id)
     .eq('law_firm_id', input.lawFirmId);
 
-  return { payload, externalId, conversationId: conversation.id, type, message: savedMessage };
+  return { apiSent: true, payload, externalId, conversationId: conversation.id, type, message: savedMessage };
 }
 
 export async function getOrCreateConversation(input: {
@@ -1006,6 +1006,6 @@ export async function sendWhatsAppStructured(input: {
   await admin.from('whatsapp_conversations').update({ last_message_at: nowIso(), updated_at: nowIso() })
     .eq('id', conversation.id).eq('law_firm_id', input.lawFirmId);
 
-  return { payload, externalId, conversationId: conversation.id, message: saved.data };
+  return { apiSent: true, payload, externalId, conversationId: conversation.id, message: saved.data };
 }
 

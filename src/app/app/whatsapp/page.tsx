@@ -79,7 +79,7 @@ export default async function WhatsAppCentral({ searchParams }: { searchParams?:
       .order('name'),
     admin
       .from('message_templates')
-      .select('id,name,slug,shortcut,body,category,active,meta_template_name,meta_template_language')
+      .select('id,name,slug,shortcut,body,category,active,meta_template_name,meta_template_language,meta_sync_status,meta_sync_ready')
       .eq('law_firm_id', profile.law_firm_id)
       .order('name'),
     admin
@@ -153,6 +153,7 @@ export default async function WhatsAppCentral({ searchParams }: { searchParams?:
           active: template.active !== false,
           meta_template_name: template.meta_template_name || '',
           meta_template_language: template.meta_template_language || 'pt_BR',
+          meta_sync_status:template.meta_sync_status||null,meta_sync_ready:template.meta_sync_ready!==false,
         })) as any}
         initialTags={whatsappSettings.tags || []}
         initialLeadStages={whatsappSettings.stages || []}

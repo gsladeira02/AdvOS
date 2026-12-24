@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 fixture=src/app/desktop-test
 if test -e "$fixture"; then echo "Fixture already exists; refusing to overwrite"; exit 1; fi
-mkdir -p "$fixture/frame" "$fixture/whatsapp"
+mkdir -p "$fixture/frame" "$fixture/whatsapp" "$fixture/finance"
 cp scripts/browser-fixture/desktop-page.tsx.txt "$fixture/page.tsx"
 cp scripts/browser-fixture/frame-page.tsx.txt "$fixture/frame/page.tsx"
 cp scripts/browser-fixture/whatsapp-page.tsx.txt "$fixture/whatsapp/page.tsx"
+cp scripts/browser-fixture/finance-page.tsx.txt "$fixture/finance/page.tsx"
 # Never contact a real Supabase project from these browser fixtures.
 export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3112
 export NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_fixture

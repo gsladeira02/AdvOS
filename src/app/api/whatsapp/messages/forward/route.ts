@@ -86,7 +86,7 @@ export async function POST(req: Request) {
       sentCount++;
     }
     await finishWhatsappRequest(reservation,'accepted',result);
-    return NextResponse.json({ ok: true, sentCount, conversationId: result?.conversationId || targetConversation.id, externalId: result?.externalId || null,payload:result?.payload,message:result?.message });
+    return NextResponse.json({ ok: true, apiSent: sentCount>0, sentCount, conversationId: result?.conversationId || targetConversation.id, externalId: result?.externalId || null,payload:result?.payload,message:result?.message });
   } catch (error: any) {
     const status = error instanceof SecurityError ? error.status : 400;
     const retryAllowed=error instanceof SendRequestConflict?error.retryAllowed:sentCount===0&&(!dispatched||error instanceof MetaSendRejectedError);

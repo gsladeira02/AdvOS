@@ -5,6 +5,7 @@ import { ArrowRight, BarChart3, MessageCircle } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { OfficeDashboardCharts } from '@/components/OfficeDashboardCharts';
+import { reconcileFinancialStatus } from '@/lib/financeReconcile';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { loadWhatsappDashboard } from '@/lib/whatsappDashboard';
@@ -47,6 +48,7 @@ export default async function Dashboard() {
   const { profile } = await getCurrentProfile();
   const admin = createAdminSupabase();
   const lawFirmId = profile.law_firm_id;
+  await reconcileFinancialStatus(admin,lawFirmId).catch(()=>{});
 
   const [clientsRes, casesRes, deadlinesRes, tasksRes, financeRes, servicesRes, whatsappResult, marketingResult] = await Promise.all([
     admin.from('clients').select('id,service_id,created_at').eq('law_firm_id', lawFirmId),

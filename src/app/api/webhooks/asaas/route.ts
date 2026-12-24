@@ -1,3 +1,4 @@
+import {financialStatus} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { paymentMethodFromBillingType } from '@/lib/finance';
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
     if (externalId) {
       const result = await admin
         .from('financial_installments')
-        .select('id,law_firm_id,paid_at,raw_payload')
+        .select('id,law_firm_id,paid_at,raw_payload,due_date,status')
         .eq('law_firm_id', config.law_firm_id)
         .eq('external_id', externalId)
         .maybeSingle();
@@ -58,14 +59,14 @@ export async function POST(req: Request) {
     if (!installment && externalReference) {
       const result = await admin
         .from('financial_installments')
-        .select('id,law_firm_id,paid_at,raw_payload')
+        .select('id,law_firm_id,paid_at,raw_payload,due_date,status')
         .eq('law_firm_id', config.law_firm_id)
         .eq('id', externalReference)
         .maybeSingle();
       installment = result.data;
     }
 
-    const status = mapWebhookStatus(payload?.event, payment?.status);
+    const status = financialStatus(mapWebhookStatus(payload?.event, payment?.status),payment?.dueDate||installment?.due_date,installment?.status);
 
     if (installment) {
       const links=Object.fromEntries(Object.entries(linkPayload(payment)).filter(([,value])=>value!=null));

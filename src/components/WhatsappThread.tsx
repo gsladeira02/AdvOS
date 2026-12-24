@@ -29,7 +29,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { renderMessageTemplate } from '@/lib/messageTemplates';
+import { prepareMessageTemplate } from '@/lib/messageTemplates';
 import { WhatsappSpecialComposer, type WhatsappSpecialKind } from '@/components/WhatsappSpecialComposer';
 import { WhatsappCallPanel } from '@/components/WhatsappCallPanel';
 import { WhatsappClientPanel } from '@/components/WhatsappClientPanel';
@@ -49,6 +49,7 @@ export type WhatsappTemplateOption = {
   active?: boolean;
   meta_template_name?: string | null;
   meta_template_language?: string | null;
+  meta_sync_status?:string|null;meta_sync_ready?:boolean|null;
 };
 
 type NormalizedTemplate = WhatsappTemplateOption & { normalizedShortcut: string };
@@ -608,6 +609,7 @@ export function WhatsappThread({
   const [scheduleOpen,setScheduleOpen]=useState(false);
   const [clientPanel,setClientPanel]=useState<{messageId:string}|null>(null);
   const [modelDraft,setModelDraft]=useState(false);
+  const selectedOfficial=useRef<NormalizedTemplate|null>(null);
   const [items, setItems] = useState<MessageListItem[]>(messages || []);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -829,7 +831,7 @@ export function WhatsappThread({
     const key = `${conversationId}:${draft}`;
     if (!draft || !conversationId || appliedDraftRef.current === key) return;
     appliedDraftRef.current = key;
-    setText(draft);setModelDraft(false);
+    setText(draft);setModelDraft(false);selectedOfficial.current=null;
     setShortcutOpen(false);
     setEmojiOpen(false);
     setStickerOpen(false);
@@ -965,7 +967,7 @@ export function WhatsappThread({
       .filter(Boolean) as NormalizedTemplate[];
   }, [templates]);
 
-  function renderTemplate(template: WhatsappTemplateOption) {
+  function prepareTemplate(template: WhatsappTemplateOption) {
     const client = conversation?.clients || {};
     const lead = conversation?.lead || {};
     const clientName = client?.name || lead?.name || conversation?.lead_name || '';
@@ -974,7 +976,7 @@ export function WhatsappThread({
     const installment = conversation?.installment_label || conversation?.installment || '';
     const amount = conversation?.installment_amount ?? conversation?.amount ?? '';
     const dueDate = conversation?.due_date || conversation?.installment_due_date || '';
-    return renderMessageTemplate(template.body, {
+    return prepareMessageTemplate(template.body, {
       cliente: clientName,
       primeiro_nome: firstName(clientName),
       usuario: fullUserName,
@@ -995,6 +997,8 @@ export function WhatsappThread({
       escritorio: conversation?.law_firm_name || 'escritório',
     }, template);
   }
+
+  function renderTemplate(template: WhatsappTemplateOption) {return prepareTemplate(template).message;}
 
   function templateMessageFromText(raw: string) {
     const typed = raw.trim();
@@ -1032,7 +1036,7 @@ export function WhatsappThread({
   }, [text, shortcuts]);
 
   function insertTemplate(template: NormalizedTemplate) {
-    const draft=renderTemplate(template);setText(draft);setModelDraft(true);
+    const draft=renderTemplate(template);selectedOfficial.current=template.meta_template_name?template:null;setText(draft);setModelDraft(true);
     setShortcutOpen(false);
     setEmojiOpen(false);
     setStickerOpen(false);
@@ -1312,8 +1316,11 @@ export function WhatsappThread({
   }
 
   const textSendRequest=useRef<{fingerprint:string;id:string}|null>(null);
-  async function sendTextMessage(message: string) {
-    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([threadIdentity,message,replyId])));
+  async function sendTextMessage(message: string, official?:WhatsappTemplateOption) {
+    const prepared=official?prepareTemplate(official):null;
+    if(prepared?.missing.length)throw new Error('Preencha os dados obrigatórios do modelo oficial antes de enviar.');
+    const meta=official&&prepared?{mode:'template',template_name:official.meta_template_name,template_language:official.meta_template_language||'pt_BR',template_parameters:prepared.parameters}:{};
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([threadIdentity,message,replyId,meta])));
     const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
     const key="advos:wa:request:"+threadIdentity+":"+currentUserId;
     let previous=textSendRequest.current;
@@ -1330,6 +1337,7 @@ export function WhatsappThread({
         message,
         replyToId: replyId,
         requestId: previous.id,
+        ...meta,
       }),
     });
     const result = await response.json().catch(() => ({}));
@@ -1508,6 +1516,8 @@ export function WhatsappThread({
   async function send() {
     if(pendingSendRef.current)return;
     const message = templateMessageFromText(text);
+    const official=previewTemplate?.meta_template_name?previewTemplate:selectedOfficial.current&&message===renderTemplate(selectedOfficial.current)?selectedOfficial.current:undefined;
+    if(official&&(replyId||file||recordedAudio)){setFeedback('Envie o modelo oficial sem anexos ou citação.');return;}
     if((modelDraft||previewTemplate)&&(message.includes('—')||/{{[^}]+}}/.test(message))){setText(message);setModelDraft(true);setFeedback('Complete os campos do modelo antes de enviar.');return;}
     if ((!message && !file && !recordedAudio) || sending) return;
     if (replyId && (file || recordedAudio)) { setFeedback('Remova a citação para enviar mídia; a resposta citada está disponível para texto.'); return; }
@@ -1530,14 +1540,14 @@ export function WhatsappThread({
         setFile(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
       } else {
-        result = await sendTextMessage(message);
+        result = await sendTextMessage(message,official);
         optimistic = {
           ...(result.message || {}),
           id: result.message?.id || result.externalId || `local-${Date.now()}`,
           external_id: result.externalId || result.message?.external_id || null,
           conversation_id: result.conversationId || result.message?.conversation_id || conversation.id,
           direction: 'outbound',
-          message_type: 'text',
+          message_type: official?'template':'text',
           body: message,
           status: result.message?.status || 'sent',
           created_at: result.message?.created_at || new Date().toISOString(),
@@ -1547,7 +1557,7 @@ export function WhatsappThread({
         };
       }
       setItems((current) => appendMessagePreservingHistory(current, optimistic));
-      draftCurrent.current='';persistDraft('');setText('');setModelDraft(false);setReplyId(null);
+      draftCurrent.current='';persistDraft('');setText('');setModelDraft(false);selectedOfficial.current=null;setReplyId(null);
       setShortcutOpen(false);
       setEmojiOpen(false);
       setStickerOpen(false);

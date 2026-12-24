@@ -6,6 +6,7 @@ import { WhatsappThread, type WhatsappTemplateOption } from '@/components/Whatsa
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { WhatsappSettingsCenter } from '@/components/WhatsappSettingsCenter';
 import { ClientAvatar } from '@/components/ClientAvatar';
+import { templateAvailable } from '@/lib/metaTemplateAvailability';
 import { notifyWhatsAppSent } from '@/lib/desktopNotifications';
 
 function titleFor(conversation: any) {
@@ -220,7 +221,7 @@ export function WhatsappCentralClient({
       busy=true;
       try{
         const response=await fetch('/api/whatsapp/confirmed-notices',{method:'POST',cache:'no-store'});
-        const result=await response.json();if(!stopped&&response.ok&&result.ok)for(const notice of result.notices||[])notifyWhatsAppSent({ok:true,externalId:notice.externalId},notice.name);
+        const result=await response.json();if(!stopped&&response.ok&&result.ok)for(const notice of result.notices||[])notifyWhatsAppSent({ok:true,apiSent:true,externalId:notice.externalId},notice.name);
       }catch{}finally{busy=false;}
     }
     void delayedConfirmations();const timer=window.setInterval(delayedConfirmations,20000);
@@ -250,6 +251,16 @@ export function WhatsappCentralClient({
   const [autoReplies, setAutoReplies] = useState<any[]>(initialAutoReplies || []);
   const [leadTracking, setLeadTracking] = useState<any>(initialLeadTracking || null);
   const [templateOptions, setTemplateOptions] = useState<WhatsappTemplateOption[]>(templates || []);
+  useEffect(()=>{
+    let stopped=false,busy=false;
+    async function sync(){
+      if(stopped||busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try{const response=await fetch('/api/message-templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'});const result=await response.json();if(!stopped&&response.ok&&result.ok&&Array.isArray(result.templates))setTemplateOptions(current=>JSON.stringify(current)===JSON.stringify(result.templates)?current:result.templates);}catch{}finally{busy=false;}
+    }
+    void sync();const timer=window.setInterval(sync,300000);
+    return()=>{stopped=true;window.clearInterval(timer);};
+  },[currentUserId]);
   const initialSelected = [...(initialConversations || []), ...(initialContacts || [])].find((item: any) => item?.id === initialSelectedId);
   const [activeDepartment, setActiveDepartment] = useState<WhatsappDepartment>(() => {
     if (initialView === 'financeiro_juridico') return 'financeiro_juridico';
@@ -1048,7 +1059,7 @@ export function WhatsappCentralClient({
 
       {selected ? (
         <div key={String(selected?.id || selectedId)} className={`whatsapp-thread-pane h-full min-w-0 ${mobileListOpen ? '' : 'is-thread-open'}`}>
-          <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter((template: any) => template.active !== false)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialSearch={initialThreadSearch} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
+          <WhatsappThread conversation={selected} messages={messages || []} templates={templateOptions.filter(templateAvailable)} availableTags={tagCatalog} leadStages={leadStages} leadLabel={leadSingular} teamUsers={teamUsers} forwardTargets={allTargets} currentUserId={currentUserId} currentUserName={currentUserName} canConfigure={canConfigure} live={realtimeStatus === 'live'} initialSearch={initialThreadSearch} initialDraft={draft} onDraftApplied={() => setDraft('')} onSent={handleThreadSent} onBack={closeConversation} onConversationChanged={handleConversationChanged} />
         </div>
       ) : (
         <section className="whatsapp-empty-thread whatsapp-panel hidden min-h-[320px] rounded-[16px] border border-[#e8dfcf] bg-white p-8 text-sm font-bold text-slate-500 shadow-sm md:block">

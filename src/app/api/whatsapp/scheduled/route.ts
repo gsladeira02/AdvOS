@@ -1,3 +1,4 @@
+import {templateAvailable} from '@/lib/metaTemplateAvailability';
 import { NextResponse } from 'next/server';
 import { getCurrentProfile,isAdminRole } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
@@ -58,8 +59,8 @@ export async function POST(req:Request){
       let body='',template_name:string|null=null,template_language:string|null=null,template_parameters:string[]=[];
       if(mode==='text'){body=validateScheduledText(input.body);}
       else if(mode==='template'){
-        const {data:template,error}=await admin.from('message_templates').select('body,meta_template_name,meta_template_language').eq('law_firm_id',firm).eq('id',String(input.templateId||'')).eq('active',true).maybeSingle();
-        if(error||!template?.meta_template_name)throw new SecurityError('Selecione um modelo oficial sincronizado.');
+        const {data:template,error}=await admin.from('message_templates').select('body,meta_template_name,meta_template_language,meta_sync_status,meta_sync_ready').eq('law_firm_id',firm).eq('id',String(input.templateId||'')).eq('active',true).maybeSingle();
+        if(error||!template?.meta_template_name||!templateAvailable(template))throw new SecurityError('Selecione um modelo oficial sincronizado.');
         template_name=template.meta_template_name;template_language=template.meta_template_language||'pt_BR';
         if(!Array.isArray(input.parameters)||input.parameters.length>100||input.parameters.some((value:any)=>typeof value!=='string'||value.length>1024))throw new SecurityError('Variáveis inválidas.');
         template_parameters=input.parameters.map((value:string)=>value.trim());

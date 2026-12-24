@@ -30,7 +30,7 @@ def assert_charge_dialog(frame, iframe):
  print('PASS confirmation remains visible without page scrolling',area['width'],area['height'],flush=True)
 
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True,channel=os.environ.get('ADVOS_PLAYWRIGHT_CHANNEL') or None,ignore_default_args=['--mute-audio'],args=['--no-sandbox','--disable-dev-shm-usage'])
+ browser=p.chromium.launch(headless=True,channel=os.environ.get('ADVOS_PLAYWRIGHT_CHANNEL') or None,executable_path=os.environ.get('ADVOS_PLAYWRIGHT_EXECUTABLE') or None,ignore_default_args=['--mute-audio'],args=['--no-sandbox','--disable-dev-shm-usage'])
  context=browser.new_context(viewport={'width':1440,'height':900},timezone_id='UTC',service_workers='block')
  page=context.new_page()
  page.add_init_script("""(() => {
@@ -123,8 +123,9 @@ with sync_playwright() as p:
  page.route('**/api/finance/installment*',finance)
  sends=[]
  def send(route):
-  sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'externalId':'wamid.teste'})
+  sends.append(route.request.post_data_json);route.fulfill(json={'ok':True,'apiSent':True,'externalId':'wamid.teste'})
  page.route('**/api/whatsapp/send',send)
+ page.route('**/api/message-templates/sync',lambda route:route.fulfill(json={'ok':True,'skipped':True}))
  response=page.goto(origin+'/desktop-test',wait_until='load')
  assert response and response.status==200,(page.url,response.status if response else None)
  try:
@@ -332,8 +333,11 @@ with sync_playwright() as p:
  expect(bodies).to_have_count(1)
  thread.get_by_role('button',name='Favoritas',exact=True).click()
  expect(bodies).to_have_count(2)
- thread.locator('textarea').fill('Rascunho privado de teste')
- page.wait_for_timeout(900)
+ # The draft is saved by a debounced asynchronous request. Wait for its actual
+ # successful response instead of assuming the runner completes it within 900ms.
+ with page.expect_response(lambda response: response.url.endswith('/api/whatsapp/preferences') and response.request.method=='POST' and response.request.post_data_json.get('preference')=='draft' and response.request.post_data_json.get('id')==conversations[0]['id'] and response.request.post_data_json.get('value')=='Rascunho privado de teste') as saved_draft:
+  thread.locator('textarea').fill('Rascunho privado de teste')
+ assert saved_draft.value.ok
  assert preferences.get(('conversation',conversations[0]['id'],'draft'))=='Rascunho privado de teste'
  f.locator('.whatsapp-list-scroll').locator('button').nth(1).click()
  expect(thread.locator('textarea')).to_have_value('')
@@ -378,6 +382,20 @@ with sync_playwright() as p:
  f.get_by_role('textbox',name='Pesquisar no WhatsApp').fill('Mensagem repetida')
  expect(f.locator('.whatsapp-list-scroll').get_by_role('button')).to_have_count(2)
  print('PASS WhatsApp contextual menu, distinct IDs, preferences, drafts, global search',flush=True)
+ page.goto(origin+'/desktop-test/finance')
+ page.locator('[name=client_id]').select_option('fixture')
+ page.locator('input[name=description]').fill('Honorários teste')
+ page.locator('[name=amount]').fill('100.01')
+ page.locator('[name=installment_count]').fill('3')
+ page.locator('[name=due_date]').fill('2027-01-31')
+ expect(page.get_by_role('cell',name='28/02/2027',exact=True)).to_be_visible()
+ expect(page.get_by_role('cell',name='31/03/2027',exact=True)).to_be_visible()
+ page.locator('[name=schedule_mode]').select_option('interval')
+ page.locator('[name=interval_days]').fill('15')
+ expect(page.get_by_role('cell',name='15/02/2027',exact=True)).to_be_visible()
+ expect(page.get_by_role('cell',name='02/03/2027',exact=True)).to_be_visible()
+ expect(page.get_by_role('button',name='Cadastrar parcelas')).to_be_enabled()
+ print('PASS finance form monthly and custom interval previews',flush=True)
  assert not errors,errors
  browser.close()
 

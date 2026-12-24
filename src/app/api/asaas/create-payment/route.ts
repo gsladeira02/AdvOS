@@ -1,3 +1,4 @@
+import {financialStatus} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import { safeInternalPath } from '@/lib/security';
 import { getCurrentProfile } from '@/lib/current';
@@ -109,7 +110,7 @@ export async function POST(req: Request) {
       provider: 'asaas',
       external_id: payment.id || installment.external_id,
       integration_status: installment.external_id ? 'atualizada' : 'criada',
-      status: mapAsaasStatus(payment.status),
+      status: financialStatus(mapAsaasStatus(payment.status),payment.dueDate||installment.due_date,installment.status),
       ...paymentLinks(payment),
       billing_type: payment.billingType || billingType,
       payment_method: paymentMethodFromBillingType(payment.billingType || billingType),

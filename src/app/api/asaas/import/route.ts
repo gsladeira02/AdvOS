@@ -1,3 +1,4 @@
+import {financialStatus} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { getCurrentAdminProfile } from '@/lib/current';
@@ -313,7 +314,7 @@ export async function POST(req: Request) {
       const asaasCustomerId = pick(map, FIELD.asaasCustomerId);
       const paymentValue = parseMoney(pick(map, FIELD.paymentValue));
       const dueDate = parseDate(pick(map, FIELD.dueDate));
-      const status = mapStatus(pick(map, FIELD.status));
+      const status = financialStatus(mapStatus(pick(map, FIELD.status)),dueDate);
       const paidAt = parseDate(pick(map, FIELD.paidAt));
       const description = pick(map, FIELD.description) || 'Cobrança importada do Asaas';
       const paymentUrl = pick(map, FIELD.paymentUrl);
