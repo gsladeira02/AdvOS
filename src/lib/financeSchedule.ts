@@ -37,6 +37,7 @@ export function installmentSchedule(total: string|number, count: number, firstDu
 }
 
 export type LateFees = { late_interest_monthly_pct: number|null; late_fine_type: 'percent'|'fixed'|null; late_fine_value: number|null };
+export const DEFAULT_LATE_FEES: Readonly<LateFees> = {late_interest_monthly_pct:5,late_fine_type:'percent',late_fine_value:10};
 function optionalDecimal(value:unknown,max:number,label:string) {
   if(value===null||value===undefined||value==='')return null;
   if(typeof value!=='number'&&typeof value!=='string')throw new Error(`${label} inválido.`);
@@ -81,4 +82,15 @@ export function chargeBreakdown(row:any,today=todayBrazil()) {
   const interest=days&&!linked?Math.round(cents*(fees.late_interest_monthly_pct||0)*days/3000):0;
   const fine=days&&!linked?Math.round(fees.late_fine_type==='fixed'?(fees.late_fine_value||0)*100:cents*(fees.late_fine_value||0)/100):0;
   return {principal:cents/100,interest:interest/100,fine:fine/100,total:(cents+interest+fine)/100,days,linked};
+}
+
+// Sum in integer cents so the summary agrees exactly with the individual charges.
+export function chargeTotals(rows:any[],today=todayBrazil()) {
+  const totals={principal:0,interest:0,fine:0,total:0,linked:0};
+  for(const row of rows){
+    const charge=chargeBreakdown(row,today);
+    for(const key of ['principal','interest','fine','total'] as const)totals[key]+=Math.round(charge[key]*100);
+    if(charge.linked)totals.linked++;
+  }
+  return {principal:totals.principal/100,interest:totals.interest/100,fine:totals.fine/100,total:totals.total/100,linked:totals.linked};
 }

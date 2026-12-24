@@ -1,4 +1,4 @@
-import {financialStatus} from '@/lib/financeSchedule';
+import {financialStatus,DEFAULT_LATE_FEES} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { getCurrentAdminProfile } from '@/lib/current';
@@ -436,6 +436,7 @@ export async function POST(req: Request) {
           const { error: installmentError } = await admin.from('financial_installments').insert({
             law_firm_id: profile.law_firm_id,
             contract_id: contract.id,
+            ...(!paymentId&&['pendente','atrasado'].includes(status)?DEFAULT_LATE_FEES:{}),
             amount: paymentValue || 0,
             due_date: dueDate,
             paid_at: paidAt,

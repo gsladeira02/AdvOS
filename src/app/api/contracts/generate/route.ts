@@ -9,6 +9,7 @@ import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { getIntegrationConfig } from '@/lib/integrations';
 import { paymentMethodFromBillingType } from '@/lib/finance';
+import {DEFAULT_LATE_FEES,asaasLateFeePayload,financialStatus,providerLateFees} from '@/lib/financeSchedule';
 
 function str(v: FormDataEntryValue | null) {
   return String(v || '').trim();
@@ -327,7 +328,8 @@ async function createAsaasCharges(admin: any, profile: any, financialContractId:
       contract_id: financialContractId,
       amount: item.amount,
       due_date: item.due_date,
-      status: 'pendente',
+      status: financialStatus('pendente',item.due_date),
+      ...DEFAULT_LATE_FEES,
       provider: 'asaas',
       billing_type: billingType,
       payment_method: paymentMethodFromBillingType(billingType),
@@ -362,12 +364,14 @@ async function createAsaasCharges(admin: any, profile: any, financialContractId:
         value: item.amount,
         description: `${item.label} - ${data.client_name}`,
         externalReference: installment.id,
+        ...asaasLateFeePayload(DEFAULT_LATE_FEES),
       });
 
       await admin.from('financial_installments').update({
         external_id: payment.id,
         integration_status: 'criada',
-        status: mapAsaasStatus(payment.status),
+        status: financialStatus(mapAsaasStatus(payment.status),payment.dueDate||item.due_date),
+        ...providerLateFees(payment),
         payment_url: payment.paymentLink || payment.invoiceUrl || null,
         invoice_url: payment.invoiceUrl || null,
         bank_slip_url: payment.bankSlipUrl || null,
