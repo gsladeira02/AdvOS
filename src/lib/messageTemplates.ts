@@ -43,8 +43,19 @@ export const DEFAULT_MESSAGE_TEMPLATES = [
   },
 ];
 
+export function normalizeClientName(name?: string|null) {
+  const particles=new Set(['de','da','do','das','dos','e']);
+  const suffixes=new Set(['LTDA','LTDA.','ME','ME.','EPP','EPP.','EIRELI','SLU','S/A','S.A.','SA','S/S','SPE','SCP','MEI']);
+  const words=String(name||'').trim().split(/\s+/);
+  return words.map((word,index)=>{
+    const lower=word.toLocaleLowerCase('pt-BR');
+    if(index>0&&particles.has(lower))return lower;
+    if(index===words.length-1&&index>0&&suffixes.has(word))return word;
+    return lower.replace(new RegExp('\\p{L}+','gu'),part=>part.charAt(0).toLocaleUpperCase('pt-BR')+part.slice(1));
+  }).join(' ');
+}
 export function firstName(name?: string | null) {
-  return String(name || '').trim().split(/\s+/)[0] || '';
+  return normalizeClientName(name).split(/\s+/)[0] || '';
 }
 
 type TemplateIdentity = {
@@ -72,16 +83,22 @@ export const chargeTemplateOrders: Record<string, string[]> = {
   assinatura_documento_pendente_pt_br: ['primeiro_nome','documento','prazo_assinatura'],
 };
 
+// The revised approved overdue template contains four parameters, while the prior version had five.
+export function knownTemplateOrder(name:string,count:number):string[]|undefined {
+  if(name==='cobranca_vencida'&&count===4)return ['primeiro_nome','usuario','vencimento','valor'];
+  const order=chargeTemplateOrders[name];return order?.length===count?order:undefined;
+}
+
 function normalizeTemplateIdentity(value?: string | null) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
-function positionalOrder(identity: TemplateIdentity, namedKeys: string[]) {
+function positionalOrder(identity: TemplateIdentity, namedKeys: string[], count:number) {
   const templateKey = [identity.meta_template_name, identity.slug, identity.name]
     .map(normalizeTemplateIdentity)
     .find((key) => Object.prototype.hasOwnProperty.call(chargeTemplateOrders, key));
-  return templateKey ? chargeTemplateOrders[templateKey] : namedKeys.length ? namedKeys : canonicalOrder;
+  return templateKey ? (knownTemplateOrder(templateKey,count)||chargeTemplateOrders[templateKey]) : namedKeys.length ? namedKeys : canonicalOrder;
 }
 
 function formatInstallment(value: string, alreadyLabeled: boolean) {
@@ -101,7 +118,7 @@ function formatInstallment(value: string, alreadyLabeled: boolean) {
 }
 
 export function prepareMessageTemplate(template: string, values: Record<string, any>, identity: TemplateIdentity = {}) {
-  const clientName = String(values.cliente || '').trim();
+  const clientName = normalizeClientName(String(values.cliente || ''));
   const userName = String(values.usuario || values.userName || values.nome_usuario || '').trim();
   const linkAsaas = String(values.link_asaas || '').trim();
   const linkAssinatura = String(values.link_assinatura || '').trim();
@@ -109,7 +126,7 @@ export function prepareMessageTemplate(template: string, values: Record<string, 
   const dateValue=(value:any)=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))?dateBR(String(value)):String(value||'').trim();
   const vars: Record<string, string> = {
     cliente: clientName,
-    primeiro_nome: String(values.primeiro_nome || firstName(clientName) || clientName || '').trim(),
+    primeiro_nome: normalizeClientName(String(values.primeiro_nome || firstName(clientName) || clientName || '')),
     usuario: firstName(userName) || userName || 'equipe',
     usuario_nome_completo: userName || 'equipe',
     servico: String(values.servico || '').trim(),
@@ -133,7 +150,7 @@ export function prepareMessageTemplate(template: string, values: Record<string, 
   const placeholder = /{{\s*([a-zA-Z0-9_]+)\s*}}/g;
   const matches = Array.from(template.matchAll(placeholder));
   const namedKeys = Array.from(new Set(matches.map((match) => match[1]).filter((key) => !/^\d+$/.test(key))));
-  const order = positionalOrder(identity, namedKeys);
+  const order = positionalOrder(identity, namedKeys, Math.max(0, ...matches.map(m=>/^\d+$/.test(m[1])?Number(m[1]):0)));
   const keyFor = (token: string) => /^\d+$/.test(token) ? order[Number(token) - 1] : token;
 
   // Ex.: "parcela {{2}}" e "Parcela: {{parcela}}" já têm o rótulo fixo.

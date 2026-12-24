@@ -66,3 +66,23 @@ test('Asaas receives explicit fees, including removal, and omitted provider fiel
  assert.equal(JSON.stringify(finance.providerLateFees({status:'PENDING'})),'{}');
  assert.equal(JSON.stringify(finance.providerLateFees({interest:{value:3},fine:{value:5,type:'PERCENTAGE'}})),JSON.stringify({late_interest_monthly_pct:3,late_fine_type:'percent',late_fine_value:5}));
 });
+
+test('the approved four-variable overdue model syncs from scratch and API name casing uses the current linked client',()=>{
+ const remote={name:'cobranca_vencida',status:'APPROVED',components:[{type:'BODY',text:'Olá, {{1}}! Sou {{2}}. Vencimento: {{3}}. Valor: {{4}}.'}]};
+ const mapped=metaRules.metaMapping(remote);assert.equal(mapped.ready,true);assert.equal(mapped.body,'Olá, {{primeiro_nome}}! Sou {{usuario}}. Vencimento: {{vencimento}}. Valor: {{valor}}.');
+ const result=metaRules.normalizeMetaClientParameters(remote,['JOÃO','Gabriel','10/12/2026','R$ 350,00'],undefined,'MARIA DOS SANTOS');
+ assert.equal(JSON.stringify(result.parameters),JSON.stringify(['Maria','Gabriel','10/12/2026','R$ 350,00']));assert.match(result.body,/Olá, Maria!/);
+ const unknown={name:'nao_mapeado',components:[{type:'BODY',text:'Código {{1}}'}]};assert.equal(metaRules.normalizeMetaClientParameters(unknown,['ABC123']).parameters[0],'ABC123');
+ const full={name:'custom',components:[{type:'BODY',text:'Olá {{cliente}}, cota {{valor}}'}]};assert.equal(metaRules.normalizeMetaClientParameters(full,['JOÃO DA SILVA','R$ 1,00']).parameters[0],'João da Silva');
+});
+
+test('official API payload and saved history use the normalized current client name, not stale uppercase input',async()=>{
+ const remote={name:'cobranca_vencida',status:'APPROVED',language:'pt_BR',components:[{type:'BODY',text:'Olá, {{1}}! Sou {{2}}. Vencimento: {{3}}. Valor: {{4}}.'}]};
+ const posts=[],saved=[],client={id:'client',phone:'5527999999999',name:'JOÃO DA SILVA'};
+ function query(table){let insert;const q={select(){return q;},eq(){return q;},limit(){return q;},update(){return q;},insert(row){insert=row;saved.push(row);return q;},maybeSingle(){return Promise.resolve({data:table==='clients'?client:table==='integration_settings'?{enabled:true,api_token:'fixture',api_base_url:'https://graph.facebook.com/v26.0',raw_settings:{phone_number_id:'123',waba_id:'456'}}:{id:'conversation',client_id:client.id},error:null});},single(){return Promise.resolve({data:{id:'message',...insert},error:null});},then(resolve){return Promise.resolve({error:null}).then(resolve);}};return q;}
+ const api={};const deps={'@/lib/supabase/admin':{createAdminSupabase:()=>({from:query})},'@/lib/integrations':{safeIntegrationBaseUrl:(_provider,_env,url)=>url},'@/lib/whatsapp':{normalizeBrazilPhone:value=>value},'@/lib/metaTemplateValidation':validation,'@/lib/metaTemplateSyncRules':metaRules};
+ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/whatsappApi.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:api,require:k=>deps[k],Date,URLSearchParams,process:{env:{}},fetch:async(url,options)=>{if(options.method==='POST'){posts.push(JSON.parse(options.body));return {ok:true,json:async()=>({messages:[{id:'wamid.test',message_status:'accepted'}]})};}return {ok:true,json:async()=>({data:[remote]})};}});
+ const result=await api.sendWhatsAppTemplate({lawFirmId:'firm',clientId:client.id,to:client.phone,templateName:remote.name,language:'pt_BR',parameters:['JOÃO','Gabriel','10/12/2026','R$ 350,00'],renderedBody:'Olá, JOÃO!',validateApproved:true});
+ assert.equal(result.apiSent,true);assert.equal(posts.length,1);assert.equal(JSON.stringify(posts[0].template.components[0].parameters.map(p=>p.text)),JSON.stringify(['João','Gabriel','10/12/2026','R$ 350,00']));
+ assert.match(saved[0].body,/Olá, João!/);assert.equal(saved[0].raw_payload.advos_template_parameters[0],'João');
+});

@@ -1,4 +1,5 @@
 import 'server-only';
+import { normalizeClientName, firstName } from '@/lib/messageTemplates';
 import { sendWhatsAppText } from '@/lib/whatsappApi';
 
 function normalizeText(value: any) {
@@ -60,10 +61,10 @@ export async function sendLeadAutoReplies(admin: any, input: {
     .eq('id', input.lawFirmId)
     .maybeSingle();
 
-  const leadName = String(input.leadName || '').trim();
+  const leadName = normalizeClientName(input.leadName);
   const values = {
     nome: leadName || 'cliente',
-    primeiro_nome: leadName.split(/\s+/)[0] || 'cliente',
+    primeiro_nome: firstName(leadName) || 'cliente',
     telefone: String(input.phone || ''),
     escritorio: String(firm?.name || 'escritório'),
   };
