@@ -20,7 +20,8 @@ test('frequently forwarded has precedence and also works without forwarded', () 
 
 test('normal, quoted, outbound, missing or malformed context is not mislabeled', () => {
   for (const message of [
-    undefined, null, { direction: 'inbound' }, inbound(null), inbound({}),
+    undefined, null, 'message', { direction: 'inbound' }, inbound(null), inbound({}),
+    inbound('context'), { direction: 'inbound', raw_payload: 'invalid' },
     inbound({ id: 'wamid.original', from: '5511999999999' }),
     inbound({ forwarded: false, frequently_forwarded: false }),
     inbound({ forwarded: 'true', frequently_forwarded: 1 }),

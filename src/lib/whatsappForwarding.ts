@@ -1,16 +1,12 @@
 /** Only label inbound messages when Meta explicitly identifies forwarding. */
-export function receivedForwardingLabel(message?: {
-  direction?: unknown;
-  raw_payload?: {
-    context?: {
-      forwarded?: unknown;
-      frequently_forwarded?: unknown;
-    } | null;
-  } | null;
-} | null): string | null {
-  if (message?.direction !== 'inbound') return null;
-  const context = message.raw_payload?.context;
-  if (context?.frequently_forwarded === true) return 'Encaminhada muitas vezes';
-  if (context?.forwarded === true) return 'Encaminhada';
+export function receivedForwardingLabel(message?: unknown): string | null {
+  if (!message || typeof message !== 'object') return null;
+  const { direction, raw_payload } = message as Record<string, unknown>;
+  if (direction !== 'inbound' || !raw_payload || typeof raw_payload !== 'object') return null;
+  const context = (raw_payload as Record<string, unknown>).context;
+  if (!context || typeof context !== 'object') return null;
+  const { frequently_forwarded, forwarded } = context as Record<string, unknown>;
+  if (frequently_forwarded === true) return 'Encaminhada muitas vezes';
+  if (forwarded === true) return 'Encaminhada';
   return null;
 }
