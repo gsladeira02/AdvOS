@@ -1,4 +1,5 @@
 'use client';
+import { AppleDateField } from '@/components/AppleDateField';
 import {useEffect,useRef,useState} from 'react';
 import {Link2, X, BellPlus, Unlink} from 'lucide-react';
 const money=(value:any)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value||0));
@@ -50,7 +51,7 @@ export function WhatsappClientPanel({conversationId,messageId,onClose}:{conversa
         {data.client&&groups.map(([kind,label])=>{const items=entries.filter(entry=>entry.kind===kind);return <details key={kind} className="mb-2 rounded-xl border border-slate-200 p-3 text-xs" open={kind==='installment'}><summary className="cursor-pointer font-semibold">{label} ({items.length}{items.length===100?'+':''})</summary>{items.length?items.map(entry=><div key={entry.id} className="border-t border-slate-100 py-2"><b className="block break-words">{entry.label}</b><span className="text-slate-500">{entry.detail}</span></div>):<p className="mt-2 text-slate-500">Nenhum registro.</p>}</details>;})}
         <form className="mt-4 space-y-2 rounded-xl border border-slate-200 p-3 text-xs" onSubmit={e=>{e.preventDefault();void mutate('reminder');}}>
           <h3 className="flex items-center gap-2 font-semibold"><BellPlus size={15}/> Lembrete de retorno</h3>
-          <label className="block">Data<input type="date" className="input mt-1 w-full" value={due} onChange={e=>setDue(e.target.value)} required/></label>
+          <label className="block">Data<AppleDateField type="date" className="input mt-1 w-full" value={due} onValueChange={value => setDue(value)} required/></label>
           <textarea aria-label="Nota do lembrete" className="input w-full" placeholder="Nota opcional" maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/>
           <button type="submit" className="rounded-lg bg-[#075e54] px-3 py-2 text-white disabled:opacity-40" disabled={busy||!due}>Criar tarefa</button>
           {(data.reminders||[]).map((item:any)=><div className="border-t border-slate-100 pt-2" key={item.id}><b>{dateLabel(item.due_date)} · {item.status}</b><p>{item.description||item.title}</p><span className="text-slate-500">{item.responsible}</span></div>)}

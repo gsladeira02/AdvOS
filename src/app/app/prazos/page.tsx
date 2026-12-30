@@ -1,3 +1,4 @@
+import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 
 import { ChevronDown } from 'lucide-react';
@@ -30,7 +31,7 @@ export default async function Prazos({ searchParams }: { searchParams?: Promise<
 
   const form = <form action="/api/deadlines" method="post" className="compact-form-grid grid gap-2.5 md:grid-cols-4">
     <input className="input compact-input" name="title" placeholder="Título do prazo" required />
-    <input className="input compact-input" name="due_date" type="date" required />
+    <AppleDateField className="input compact-input" name="due_date" type="date" required />
     <select className="input compact-input" name="client_id"><option value="">Cliente</option>{(clients.data || []).map((c:any)=><option value={c.id} key={c.id}>{c.name}</option>)}</select>
     <select className="input compact-input" name="case_id"><option value="">Processo</option>{(cases.data || []).map((c:any)=><option value={c.id} key={c.id}>{c.case_number || 'Sem número'}</option>)}</select>
     <input className="input compact-input" name="responsible" placeholder="Responsável" />

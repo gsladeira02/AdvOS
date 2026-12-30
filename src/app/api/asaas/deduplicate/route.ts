@@ -1,3 +1,4 @@
+import { asaasProgressResponse, type ReportAsaasProgress } from '@/lib/asaasProgress';
 import { NextResponse } from 'next/server';
 import { getCurrentAdminProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
@@ -121,7 +122,12 @@ async function updateClientReferences(admin: any, lawFirmId: string, fromId: str
 }
 
 export async function POST(req: Request) {
-  const { session, profile } = await getCurrentAdminProfile();
+  const context = await getCurrentAdminProfile();
+  return asaasProgressResponse(req, report => deduplicateAsaas(req, context, report));
+}
+
+async function deduplicateAsaas(req: Request, { session, profile }: Awaited<ReturnType<typeof getCurrentAdminProfile>>, report: ReportAsaasProgress) {
+  report({ stage: 'Carregando cobranças' });
   const admin = createAdminSupabase();
   const lawFirmId = profile.law_firm_id;
 
@@ -145,8 +151,10 @@ export async function POST(req: Request) {
     }
 
     const orphanCandidates = new Set<string>();
-    for (const bucket of Array.from(groups.values())) {
-      if (bucket.length < 2) continue;
+    const duplicateGroups = Array.from(groups.values()).filter(bucket => bucket.length > 1);
+    let completed = 0;
+    report({ stage: 'Limpeza de cobranças', completed, total: duplicateGroups.length });
+    for (const bucket of duplicateGroups) {
       const ordered = [...bucket].sort(newestFirst);
       const keep = ordered[0];
       const duplicates = ordered.slice(1);
@@ -155,10 +163,13 @@ export async function POST(req: Request) {
       const { error } = await admin.from('financial_installments').delete().eq('law_firm_id', lawFirmId).in('id', duplicateIds);
       if (error) throw error;
       removedPayments += duplicateIds.length;
+      report({ stage: 'Limpeza de cobranças', completed: ++completed, total: duplicateGroups.length });
     }
 
     // Apaga somente contratos candidatos criados para duplicatas e que ficaram
     // sem parcela. Contratos com qualquer parcela restante são preservados.
+    completed = 0;
+    report({ stage: 'Limpeza de contratos vazios', completed, total: orphanCandidates.size });
     for (const contractId of Array.from(orphanCandidates)) {
       const { count, error: countError } = await admin
         .from('financial_installments')
@@ -171,10 +182,12 @@ export async function POST(req: Request) {
         if (error) throw error;
         removedContracts++;
       }
+      report({ stage: 'Limpeza de contratos vazios', completed: ++completed, total: orphanCandidates.size });
     }
 
     // 2) Clientes: mescla somente duplicidades com identidade forte (mesmo ID
     // Asaas ou mesmo CPF/CNPJ). E-mail/telefone/nome não bastam para apagar.
+    report({ stage: 'Carregando clientes' });
     const clients = await loadAllClients(admin, lawFirmId);
 
     const parent = new Map<string, string>();
@@ -208,14 +221,17 @@ export async function POST(req: Request) {
       clientGroups.set(root, bucket);
     }
 
-    for (const group of Array.from(clientGroups.values())) {
-      if (group.length < 2) continue;
+    const duplicateClientGroups = Array.from(clientGroups.values()).filter(group => group.length > 1);
+    const totalClients = duplicateClientGroups.reduce((sum, group) => sum + group.length - 1, 0);
+    completed = 0;
+    report({ stage: 'Mesclando clientes duplicados', completed, total: totalClients });
+    for (const group of duplicateClientGroups) {
       let keep = group[0];
       for (const candidate of group.slice(1)) keep = preferredClient(keep, candidate);
       for (const duplicate of group) {
         if (duplicate.id === keep.id) continue;
         const moved = await updateClientReferences(admin, lawFirmId, duplicate.id, keep.id);
-        if (!moved) { skippedClients++; continue; }
+        if (!moved) { skippedClients++; report({ stage: 'Mesclando clientes duplicados', completed: ++completed, total: totalClients }); continue; }
 
         const updates: Record<string, any> = {};
         for (const field of ['doc','email','phone','whatsapp','asaas_customer_id'] as const) {
@@ -229,9 +245,11 @@ export async function POST(req: Request) {
         const { error } = await admin.from('clients').delete().eq('law_firm_id', lawFirmId).eq('id', duplicate.id);
         if (error) throw error;
         mergedClients++;
+        report({ stage: 'Mesclando clientes duplicados', completed: ++completed, total: totalClients });
       }
     }
 
+    report({ stage: 'Salvando resultado' });
     await admin.from('activity_logs').insert({
       law_firm_id: lawFirmId,
       auth_user_id: session.user.id,

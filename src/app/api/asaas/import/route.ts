@@ -1,3 +1,4 @@
+import { asaasProgressResponse, type ReportAsaasProgress } from '@/lib/asaasProgress';
 import {financialStatus} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
@@ -250,7 +251,12 @@ async function loadAllClients(admin: ReturnType<typeof createAdminSupabase>, law
 }
 
 export async function POST(req: Request) {
-  const { session, profile } = await getCurrentAdminProfile();
+  const context = await getCurrentAdminProfile();
+  return asaasProgressResponse(req, report => importAsaas(req, context, report));
+}
+
+async function importAsaas(req: Request, { session, profile }: Awaited<ReturnType<typeof getCurrentAdminProfile>>, report: ReportAsaasProgress) {
+  report({ stage: 'Recebendo arquivo' });
   const admin = createAdminSupabase();
   try {
     assertContentLength(req, 12 * 1024 * 1024);
@@ -279,6 +285,7 @@ export async function POST(req: Request) {
   const stats: ImportStats = { insertedClients: 0, updatedClients: 0, insertedPayments: 0, updatedPayments: 0, skippedRows: 0, errors: [] };
 
   try {
+    report({ stage: 'Lendo planilha' });
     const buffer = Buffer.from(await file.arrayBuffer());
     const rows = readRows(fileName, buffer);
     if (rows.length > MAX_IMPORT_ROWS) return safeRedirect(req, { erro: `A planilha excede o limite de ${MAX_IMPORT_ROWS.toLocaleString('pt-BR')} linhas.` });
@@ -287,6 +294,7 @@ export async function POST(req: Request) {
     // O Supabase costuma limitar respostas a 1.000 linhas. Carregar em páginas
     // evita que escritórios maiores criem um cliente duplicado só porque o
     // cadastro original ficou fora da primeira página da consulta.
+    report({ stage: 'Carregando cadastros' });
     const existingClients = await loadAllClients(admin, profile.law_firm_id);
 
     let batchId: string | null = null;
@@ -303,6 +311,7 @@ export async function POST(req: Request) {
     }).select('id').single();
     if (!batchInsert.error) batchId = batchInsert.data.id;
 
+    report({ stage: 'Importando linhas', completed: 0, total: rows.length });
     for (let idx = 0; idx < rows.length; idx++) {
       const row = rows[idx];
       const map = rowMap(row);
@@ -469,9 +478,12 @@ export async function POST(req: Request) {
       } catch (error: any) {
         stats.skippedRows++;
         stats.errors.push(`Linha ${idx + 2}: ${error?.message || 'erro desconhecido'}`);
+      } finally {
+        report({ stage: 'Importando linhas', completed: idx + 1, total: rows.length });
       }
     }
 
+    report({ stage: 'Salvando histórico' });
     if (batchId) {
       await admin.from('asaas_import_batches').update({
         inserted_clients: stats.insertedClients,

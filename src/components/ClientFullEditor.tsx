@@ -1,8 +1,9 @@
 'use client';
+import { AppleDateField } from '@/components/AppleDateField';
 type Client = Record<string, any>;
 type Service = { id: string; name: string; active?: boolean };
 function Field({label,name,value,type='text',maxLength,required=false,placeholder=''}:{label:string;name:string;value:any;type?:string;maxLength?:number;required?:boolean;placeholder?:string}) {
-  return <label className="block text-xs font-semibold text-slate-600">{label}<input className="input compact-input mt-1 w-full" name={name} type={type} defaultValue={value ?? ''} maxLength={maxLength} required={required} placeholder={placeholder}/></label>;
+  return <label className="block text-xs font-semibold text-slate-600">{label}{type === 'date' ? <AppleDateField className="input compact-input mt-1 w-full" name={name} defaultValue={value ?? ''} required={required}/> : <input className="input compact-input mt-1 w-full" name={name} type={type} defaultValue={value ?? ''} maxLength={maxLength} required={required} placeholder={placeholder}/>}</label>;
 }
 export function ClientFullEditor({client,services}:{client:Client;services:Service[]}) {
  return <section className="card mb-6 p-5">

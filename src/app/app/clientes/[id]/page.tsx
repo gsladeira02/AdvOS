@@ -1,3 +1,4 @@
+import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 
 import Link from 'next/link';
@@ -254,7 +255,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
         <input type="hidden" name="redirect_to" value={`/app/clientes/${client.id}`} />
         <input className="input compact-input md:col-span-2" name="description" placeholder="Descrição da cobrança" required />
         <input className="input compact-input" name="amount" type="number" min="0" step="0.01" placeholder="Valor" required />
-        <input className="input compact-input" name="due_date" type="date" />
+        <AppleDateField className="input compact-input" name="due_date" type="date" />
         <select className="input compact-input" name="payment_method" defaultValue="">{PAYMENT_METHOD_OPTIONS.map(([value,label]) => <option value={value} key={value || 'none'}>{label}</option>)}</select>
         <select className="input compact-input" name="status" defaultValue="pendente"><option value="pendente">Aguardando pagamento</option><option value="atrasado">Em atraso</option><option value="pago">Pagamento recebido</option></select>
         <button className="btn btn-primary md:col-span-2 xl:col-span-6">Cadastrar cobrança para este cliente</button>
@@ -330,7 +331,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
           <div className="grid gap-4 md:grid-cols-4">
             <input className="input" name="local" placeholder="Local" defaultValue="Vila Velha/ES" />
             <input className="input" name="forum" placeholder="Foro" defaultValue="Vila Velha/ES" />
-            <input className="input" name="contract_date" type="date" />
+            <AppleDateField className="input" name="contract_date" type="date" />
             <input className="input" name="due_day" type="number" min="1" max="31" placeholder="Dia vencimento" />
             <input className="input md:col-span-4" name="object" defaultValue={selectedService?.description || "propositura de ação judicial e/ou atuação administrativa relacionada a infrações de trânsito, CNH, suspensão ou cassação do direito de dirigir"} placeholder="Objeto do serviço" />
             <textarea className="input md:col-span-4" name="attorneys" rows={3} defaultValue={defaultOutorgados} placeholder="Outorgados/contratados: nome, OAB e qualificação" />
@@ -351,7 +352,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
           <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
             <input className="input" name="total_amount" type="number" step="0.01" placeholder="Valor total" defaultValue={selectedService?.default_amount || ''} />
             <input className="input" name="entry_amount" type="number" step="0.01" placeholder="Entrada" />
-            <input className="input" name="entry_date" type="date" placeholder="Data da entrada" />
+            <AppleDateField className="input" name="entry_date" type="date" placeholder="Data da entrada" />
             <input className="input" name="installment_count" type="number" placeholder="Nº parcelas" />
             <input className="input" name="installment_amount" type="number" step="0.01" placeholder="Valor parcela" />
             <input className="input" name="success_fee" type="number" min="0" max="100" step="0.01" defaultValue="30" placeholder="% honorários de êxito" /><input className="input md:col-span-2 xl:col-span-5" name="payment_notes" placeholder="Observações do pagamento" />

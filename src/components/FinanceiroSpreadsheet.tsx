@@ -1,5 +1,6 @@
 'use client';
-import {allowedFinancialStatus,financialStatus,chargeBreakdown} from '@/lib/financeSchedule';
+import { AppleDateField } from '@/components/AppleDateField';
+import {allowedFinancialStatus,financialStatus,chargeBreakdown,todayBrazil} from '@/lib/financeSchedule';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -85,6 +86,8 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
   const [statusError, setStatusError] = useState('');
   const [clientFilter, setClientFilter] = useState('');
   const [statusFilters, setStatusFilters] = useState<string[]>(['atrasado']);
+  const [onlyToday, setOnlyToday] = useState(false);
+  const [today, setToday] = useState(todayBrazil);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -97,7 +100,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
     setRows((installments||[]).map(item=>({...item,status:financialStatus(item.status,item.due_date,item.status)})));
   }, [installments]);
 
-  useEffect(()=>{const interval=window.setInterval(()=>setRows(current=>current.map(item=>({...item,status:financialStatus(item.status,item.due_date,item.status)}))),60000);return()=>window.clearInterval(interval);},[]);
+  useEffect(()=>{const refresh=()=>{setToday(todayBrazil());setRows(current=>current.map(item=>({...item,status:financialStatus(item.status,item.due_date,item.status)})));};const interval=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{window.clearInterval(interval);window.removeEventListener('focus',refresh);};},[]);
   async function changeStatus(installmentId: string, nextStatus: string) {
     if (!installmentId || statusUpdating) return;
     const previous = rows.find((item: any) => String(item.id) === String(installmentId));
@@ -151,6 +154,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
 
         if (clientFilter && client?.id !== clientFilter) return false;
         if (statusFilters.length && !statusFilters.includes(String(i.status || 'pendente'))) return false;
+        if (onlyToday && due.slice(0, 10) !== today) return false;
         if (dateFrom && due < dateFrom) return false;
         if (dateTo && due > dateTo) return false;
         if (searchText && !haystack.includes(normalize(searchText))) return false;
@@ -163,7 +167,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
         if (sortKey === 'due_date') result = toTime(a.due_date) - toTime(b.due_date);
         return sortDir === 'asc' ? result : -result;
       });
-  }, [rows, clientFilter, statusFilters, dateFrom, dateTo, searchText, sortKey, sortDir]);
+  }, [rows, clientFilter, statusFilters, onlyToday, today, dateFrom, dateTo, searchText, sortKey, sortDir]);
 
   const filteredTotal = useMemo(() => {
     return filteredInstallments.reduce((sum: number, item: any) => sum + chargeBreakdown(item).total, 0);
@@ -176,7 +180,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
     return filteredInstallments.slice(start, start + pageSize);
   }, [filteredInstallments, page, pageSize]);
 
-  useEffect(() => { setPage(1); }, [clientFilter, statusFilters, dateFrom, dateTo, searchText, sortKey, sortDir]);
+  useEffect(() => { setPage(1); }, [clientFilter, statusFilters, onlyToday, today, dateFrom, dateTo, searchText, sortKey, sortDir]);
 
   function toggleStatusFilter(status: string) {
     setStatusFilters((current) => current.includes(status) ? current.filter((item) => item !== status) : [...current, status]);
@@ -194,6 +198,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
   function clearFilters() {
     setClientFilter('');
     setStatusFilters(['atrasado']);
+    setOnlyToday(false);
     setDateFrom('');
     setDateTo('');
     setSearchText('');
@@ -202,7 +207,14 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
   }
 
   const statusButtons = (
-    <div className="status-filter-row" aria-label="Filtrar por status">
+    <div className="status-filter-row" aria-label="Filtrar cobranças">
+      <button type="button" className={`status-filter-chip ${onlyToday ? 'is-active' : ''}`} aria-pressed={onlyToday} onClick={() => {
+        setToday(todayBrazil());
+        setOnlyToday(!onlyToday);
+        setDateFrom('');
+        setDateTo('');
+        setStatusFilters(onlyToday ? ['atrasado'] : []);
+      }}>{onlyToday ? '✓ ' : ''}Hoje</button>
       {[
         ['atrasado', 'Em atraso'],
         ['pendente', 'Aguardando'],
@@ -215,7 +227,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
           </button>
         );
       })}
-      {!statusFilters.length && <span className="px-1 text-[10px] font-bold text-slate-400">Todos</span>}
+      {!statusFilters.length && !onlyToday && <span className="px-1 text-[10px] font-bold text-slate-400">Todos</span>}
     </div>
   );
 
@@ -225,8 +237,8 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
         <option value="">Todos os clientes</option>
         {clients.map((client) => <option value={client.id} key={client.id}>{client.name}</option>)}
       </select>
-      <input className="input compact-input" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} type="date" title="Data inicial" />
-      <input className="input compact-input" value={dateTo} onChange={(event) => setDateTo(event.target.value)} type="date" title="Data final" />
+      <AppleDateField className="input compact-input" value={dateFrom} onValueChange={value => { setOnlyToday(false); setDateFrom(value); }} type="date" title="Data inicial" />
+      <AppleDateField className="input compact-input" value={dateTo} onValueChange={value => { setOnlyToday(false); setDateTo(value); }} type="date" title="Data final" />
       <button type="button" className="btn btn-ghost !min-h-0 !rounded-lg !px-3 !py-2 text-[11px]" onClick={clearFilters}>Limpar filtros</button>
     </>
   );

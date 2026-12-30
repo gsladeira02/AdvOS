@@ -7,7 +7,7 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import { dateBR } from '@/lib/utils';
 import { ServerTablePagination } from '@/components/ServerTablePagination';
 import { parseServerPagination } from '@/lib/pagination';
-import { AsaasDeduplicateButton } from '@/components/AsaasDeduplicateButton';
+import { AsaasImportActions } from '@/components/AsaasImportActions';
 
 function qs(v?: string | string[]) {
   const value = Array.isArray(v) ? v[0] : v;
@@ -38,8 +38,7 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
   return (
     <div>
       <PageHeader
-        title="Importação inicial do Asaas"
-        subtitle="Importe clientes e cobranças exportados do Asaas para iniciar o histórico financeiro dentro do AdvOS."
+        title="Importação do Asaas"
       />
 
       {query?.ok && (
@@ -69,89 +68,7 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <section className="card p-6">
-          <h2 className="text-2xl font-black">Enviar arquivo exportado</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Use o arquivo exportado do Asaas em formato CSV ou XLSX. O AdvOS reconhece cliente, CPF/CNPJ, telefone, ID Asaas, endereço (rua, número, bairro, cidade, UF e CEP), valor, vencimento, status e link da cobrança. A importação pode ser repetida para atualizar cadastros e pagamentos sem duplicar IDs do Asaas.
-          </p>
-
-          <form action="/api/asaas/import" method="post" encType="multipart/form-data" className="mt-6 space-y-5">
-            <div>
-              <label className="label">Arquivo do Asaas</label>
-              <input className="input mt-1" type="file" name="file" accept=".csv,.xlsx,.xls" required />
-              <p className="mt-2 text-xs text-slate-500">Prefira exportar clientes e cobranças em XLSX ou CSV. Não envie PDF para importação.</p>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="label">Tipo de importação</label>
-                <select className="input mt-1" name="import_type" defaultValue="auto">
-                  <option value="auto">Automática: clientes e cobranças</option>
-                  <option value="clients">Somente clientes</option>
-                  <option value="payments">Somente cobranças</option>
-                </select>
-              </div>
-              <div>
-                <label className="label">Serviço padrão para novos clientes</label>
-                <select className="input mt-1" name="service_id" defaultValue="">
-                  <option value="">Sem serviço padrão</option>
-                  {(servicesRes.data || []).map((s: any) => (
-                    <option key={s.id} value={s.id}>{s.name}{!s.active ? ' (inativo)' : ''}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <label className="flex items-start gap-3 rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-700">
-              <input type="checkbox" name="create_missing_clients" value="true" defaultChecked className="mt-1" />
-              <span>
-                <b>Criar clientes que ainda não existem no AdvOS.</b><br />
-                O sistema cruza ID do Asaas, CPF/CNPJ, e-mail, telefone e nome. Se não encontrar cliente compatível, cria um novo cadastro.
-              </span>
-            </label>
-
-            <label className="flex items-start gap-3 rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-700">
-              <input type="checkbox" name="update_existing_clients" value="true" defaultChecked className="mt-1" />
-              <span>
-                <b>Atualizar dados de clientes já encontrados.</b><br />
-                Campos vazios são preenchidos e o endereço é atualizado quando a exportação inclui logradouro e dados de localização. CPF/CNPJ e ID Asaas são priorizados na conciliação para evitar associações incorretas.
-              </span>
-            </label>
-
-            <button className="btn btn-primary">Importar Asaas</button>
-          </form>
-        </section>
-
-        <aside className="space-y-6">
-          <section className="card p-5">
-            <h3 className="text-xl font-black">Como exportar</h3>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-600">
-              <li>Entre no painel do Asaas.</li>
-              <li>Exporte clientes e/ou cobranças em CSV ou Excel.</li>
-              <li>Volte para esta tela e envie o arquivo.</li>
-              <li>Confira os clientes e o financeiro importado.</li>
-            </ol>
-          </section>
-
-          <section className="card p-5">
-            <h3 className="text-xl font-black">O que o AdvOS faz</h3>
-            <div className="mt-3 space-y-2 text-sm text-slate-600">
-              <p>• cria clientes faltantes;</p>
-              <p>• vincula clientes ao ID do Asaas;</p>
-              <p>• cria ou atualiza cobranças no financeiro;</p>
-              <p>• bloqueia reimportação da mesma cobrança por ID externo ou chave de importação;</p>
-              <p>• salva links de pagamento quando existirem no arquivo.</p>
-            </div>
-            <div className="mt-4 border-t border-[#eee4d4] pt-4">
-              <p className="mb-3 text-xs font-semibold leading-relaxed text-slate-500">
-                Use uma vez para remover repetições já criadas por importações anteriores. Registros sem identidade forte não são apagados automaticamente.
-              </p>
-              <AsaasDeduplicateButton />
-            </div>
-          </section>
-        </aside>
-      </div>
+      <AsaasImportActions services={servicesRes.data || []} />
 
       <section className="card mt-6 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
