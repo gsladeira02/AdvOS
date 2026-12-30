@@ -38,6 +38,7 @@ import { WhatsappConversationControls } from '@/components/WhatsappConversationC
 import { WhatsappLocationCard } from '@/components/WhatsappLocationCard';
 import { ClientAvatar } from '@/components/ClientAvatar';
 import { isStandalonePwa, transcribeInBrowser } from '@/lib/browserWhisper';
+import { receivedForwardingLabel } from '@/lib/whatsappForwarding';
 
 export type WhatsappTemplateOption = {
   id: string;
@@ -1818,6 +1819,7 @@ export function WhatsappThread({
             {visibleItems.map((message: any, index: number) => {
               if (searchOpen && messageQuery.trim() && searchResults===null && !normalizeSearch(String(message.body || '')).includes(normalizeSearch(messageQuery))) return null;
               const outbound = message.direction === 'outbound';
+              const forwardingLabel = receivedForwardingLabel(message);
               const currentDayKey = messageDayKey(message.created_at);
               const previousDayKey = index > 0 ? messageDayKey(visibleItems[index - 1]?.created_at) : '';
               const showDaySeparator = Boolean(currentDayKey) && currentDayKey !== previousDayKey;
@@ -1851,6 +1853,7 @@ export function WhatsappThread({
                     {outbound && <div className="mb-1 max-w-full truncate text-[9px] font-black text-[#075e54]" title={senderNameForMessage(message)}>{senderNameForMessage(message)}</div>}
                     {message?.remote_deleted_at && <div className="mb-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[9px] font-black text-amber-800">Mensagem apagada pelo contato no WhatsApp · cópia preservada no AdvOS</div>}
                     {quotedMessage(message) && <div className="mb-1 max-w-full truncate rounded border-l-2 border-[#075e54] bg-black/5 px-2 py-1 text-[10px] text-slate-600">{quotedMessage(message)}</div>}
+                    {forwardingLabel && <div className="mb-1 flex items-center gap-1 text-[10px] font-medium italic text-slate-600 pr-3"><Forward size={12} className="shrink-0" aria-hidden="true" /><span>{forwardingLabel}</span></div>}
                     {renderMessageBody(message)}
                     {gallery==='links'&&Array.from(new Set(String(message.body||'').match(/https?:\/\/[^\s<>]+/gi)||[])).map(link=><a key={link} href={link} target="_blank" rel="noreferrer" className="mt-1 block max-w-full truncate text-xs underline text-blue-700">{link}</a>)}
                     <div className="mt-1 flex items-center justify-end gap-1 text-[9px] font-bold text-slate-500">
@@ -2080,6 +2083,7 @@ export function WhatsappThread({
         ['Entrega',receiptTime(infoMessage.delivered_at)],
         ['Visualização',receiptTime(infoMessage.read_at)],
         ['Responsável',senderNameForMessage(infoMessage)||'Contato'],
+        ...(receivedForwardingLabel(infoMessage)?[['Encaminhamento',receivedForwardingLabel(infoMessage)]]:[]),
         ['Origem',infoMessage.direction==='inbound'?'WhatsApp do contato':infoMessage.raw_payload?.advos?.scheduled?'Agendamento • API oficial':infoMessage.raw_payload?.messages?.[0]?.id?'API oficial': 'Não identificada'],
         ['Status',({pending:'Aguardando confirmação',sent:infoMessage.sent_at?'Enviada':'Aceita pela Meta',delivered:'Entregue',read:'Visualizada',failed:'Falhou',received:'Recebida'} as Record<string,string>)[infoMessage.status]||'Não informado'],
         ...(infoMessage.status==='failed'?[['Falha',infoMessage.error_message||'Motivo não informado']]:[])
