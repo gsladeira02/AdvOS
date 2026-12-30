@@ -1,3 +1,4 @@
+import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -37,7 +38,7 @@ export default async function Clientes({ searchParams }: { searchParams?: Promis
     <input className="input compact-input" name="rg_uf" maxLength={60} placeholder="Órgão/UF do RG (ex.: SSP/ES)"/>
     <label className="block text-xs font-semibold text-slate-600">
       Data de assinatura do contrato
-      <input className="input compact-input mt-1 w-full" name="contract_signed_on" type="date" />
+      <AppleDateField className="input compact-input mt-1 w-full" name="contract_signed_on" type="date" />
     </label>
     <input className="input compact-input" name="notes" placeholder="Observações"/>
     <button className="btn btn-primary md:col-span-3">Cadastrar cliente</button>

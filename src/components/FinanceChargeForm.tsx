@@ -1,4 +1,5 @@
 'use client';
+import { AppleDateField } from '@/components/AppleDateField';
 import {useState, type FormEvent} from 'react';
 import {PAYMENT_METHOD_OPTIONS} from '@/lib/finance';
 import {installmentSchedule,todayBrazil,lateFeeSettings,chargeBreakdown} from '@/lib/financeSchedule';
@@ -18,7 +19,7 @@ export function FinanceChargeForm({clients}:{clients:{id:string,name:string}[]})
     <label><span className="label block">Descrição</span><input className="input compact-input w-full" name="description" required maxLength={500}/></label>
     <label><span className="label block">Valor total (R$)</span><input className="input compact-input w-full" name="amount" type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label>
     <label><span className="label block">Quantidade de parcelas</span><input className="input compact-input w-full" name="installment_count" type="number" min={1} max={120} value={count} onChange={e=>setCount(Number(e.target.value))} required/></label>
-    <label><span className="label block">Primeiro vencimento</span><input className="input compact-input w-full" name="due_date" type="date" required value={due} onChange={e=>setDue(e.target.value)}/></label>
+    <label><span className="label block">Primeiro vencimento</span><AppleDateField className="input compact-input w-full" name="due_date" type="date" required value={due} onValueChange={value => setDue(value)}/></label>
     <label><span className="label block">Periodicidade</span><select className="input compact-input w-full" name="schedule_mode" value={mode} onChange={e=>setMode(e.target.value)}><option value="monthly">Mesmo dia de cada mês</option><option value="interval">Intervalo em dias</option></select></label>
     {mode==='interval'&&<label><span className="label block">Dias entre parcelas</span><input className="input compact-input w-full" name="interval_days" type="number" min={1} max={365} value={interval} onChange={e=>setIntervalDays(Number(e.target.value))} required/></label>}
     <label><span className="label block">Forma de pagamento</span><select className="input compact-input w-full" name="payment_method" defaultValue="">{PAYMENT_METHOD_OPTIONS.map(([v,l])=><option key={v||'none'} value={v}>{l}</option>)}</select></label>

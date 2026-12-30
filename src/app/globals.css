@@ -949,3 +949,33 @@ html:has(.whatsapp-page),body:has(.whatsapp-page) {height:100%;overflow:hidden;t
  .whatsapp-page .whatsapp-message-area {min-height:90px;flex:1 0 90px}
  .whatsapp-page .whatsapp-thread>div {flex-shrink:0}
 }
+
+/* Shared date controls: compact, rounded calendar with native form semantics. */
+.apple-date-field.input{display:inline-flex;align-items:center;position:relative;min-width:0;gap:3px;width:100%;padding:0 8px!important;overflow:hidden;border-radius:11px!important}
+.apple-date-field:focus-within{border-color:var(--adv-focus,#0071e3)!important;box-shadow:0 0 0 3px rgba(0,113,227,.14)!important}
+.apple-date-native{appearance:auto;min-width:0;width:100%;flex:1;background:transparent!important;color:inherit!important;font:inherit;padding:8px 0!important;border:0!important;outline:0!important;box-shadow:none!important}
+.apple-date-field[data-calendar="true"] .apple-date-native::-webkit-calendar-picker-indicator{display:none}
+.apple-date-trigger{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#67676e;cursor:pointer}
+.apple-date-trigger:hover,.apple-date-trigger:focus-visible{background:#e8e8ed;color:#0071e3}
+.apple-date-native:disabled,.apple-date-native:read-only{opacity:.7}
+.apple-calendar{position:fixed;z-index:2147483000;background:#fff;color:#1d1d1f;border:1px solid #d8d8de;border-radius:18px;box-shadow:0 16px 42px rgba(18,22,32,.20);padding:12px;font-family:inherit;max-height:calc(100dvh - 20px);overflow:auto}
+.apple-calendar-header{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:10px}
+.apple-calendar-header>button,.apple-calendar-footer button{border:0;border-radius:9px;background:#f4f4f7;color:#0071e3;font-weight:650;display:grid;place-items:center;min-height:34px;padding:5px 9px;cursor:pointer}
+.apple-calendar-period{display:flex;gap:4px;min-width:0;align-items:center}
+.apple-calendar-period select,.apple-calendar-period input{width:auto;min-width:0;padding:4px!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit;font-weight:650;font-size:13px;box-shadow:none!important}
+.apple-calendar-period input{width:65px}
+.apple-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;align-items:center}
+.apple-calendar-weekday{font-size:10px;color:#77777e;font-weight:650;padding:4px 0}
+.apple-calendar-grid button{aspect-ratio:1;display:grid;place-items:center;min-width:0;font-size:13px;font-weight:500;cursor:pointer;border:0;border-radius:50%;background:transparent;color:inherit}
+.apple-calendar-grid button[data-today="true"]{color:#0071e3;font-weight:750}
+.apple-calendar-grid button:hover:not(:disabled){background:#e8f1ff}
+.apple-calendar-grid button[aria-pressed="true"]{background:#0071e3!important;color:white!important;font-weight:750}
+.apple-calendar button:disabled{opacity:.3;cursor:default}
+.apple-calendar-footer{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #e7e7eb;margin-top:10px;padding-top:9px}
+.apple-calendar-footer button:last-child{margin-left:auto}
+.asaas-progress-bar{display:block;width:100%;height:10px;margin-top:8px;appearance:none;border:0;border-radius:999px;overflow:hidden;background:#e5e5ea;accent-color:#0071e3}
+.asaas-progress-bar::-webkit-progress-bar{background:#e5e5ea;border-radius:999px}
+.asaas-progress-bar::-webkit-progress-value{background:#0071e3;border-radius:999px;transition:width .2s ease}
+.asaas-progress-bar::-moz-progress-bar{background:#0071e3;border-radius:999px}
+.asaas-progress-bar:indeterminate{appearance:auto}
+@media(max-width:767px){.apple-date-native {font-size:16px!important}.apple-calendar-period select,.apple-calendar-period input{font-size:16px!important}.apple-calendar-grid button{min-height:36px}.apple-date-trigger{width:34px;height:34px;flex-basis:34px}}

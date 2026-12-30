@@ -1,3 +1,4 @@
+import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 import { PageHeader } from '@/components/PageHeader';
 import { getCurrentProfile, isAdminRole } from '@/lib/current';
@@ -56,8 +57,8 @@ export default async function Configuracoes(){
         <div className="mt-5 grid gap-4 md:grid-cols-4">
           <div><label className="label">Plano</label><input name="plan" defaultValue={sub?.plan||'interno'} className="input mt-1" /></div>
           <div><label className="label">Status</label><select name="status" defaultValue={sub?.status||'ativa'} className="input mt-1"><option value="ativa">Ativa</option><option value="vencida">Vencida</option><option value="suspensa">Suspensa</option></select></div>
-          <div><label className="label">Fim do período</label><input name="current_period_end" type="date" defaultValue={sub?.current_period_end||''} className="input mt-1" /></div>
-          <div><label className="label">Tolerância até</label><input name="grace_until" type="date" defaultValue={sub?.grace_until||''} className="input mt-1" /></div>
+          <div><label className="label">Fim do período</label><AppleDateField name="current_period_end" type="date" defaultValue={sub?.current_period_end||''} className="input mt-1" /></div>
+          <div><label className="label">Tolerância até</label><AppleDateField name="grace_until" type="date" defaultValue={sub?.grace_until||''} className="input mt-1" /></div>
         </div>
         <button className="btn btn-primary mt-6">Salvar acesso</button>
       </form>}

@@ -1,3 +1,4 @@
+import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 
 import Link from 'next/link';
@@ -151,8 +152,8 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
         {canManageSpend && <form action="/api/marketing/spend" method="post" className="mt-4 grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
           <input type="hidden" name="redirect_to" value={`/app/marketing?period=${period}`} />
           <label><span className="label">Plataforma</span><select className="input mt-1" name="source_platform" required><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></label>
-          <label><span className="label">Início</span><input className="input mt-1" type="date" name="period_start" defaultValue={month.start} required /></label>
-          <label><span className="label">Fim</span><input className="input mt-1" type="date" name="period_end" defaultValue={month.end} required /></label>
+          <label><span className="label">Início</span><AppleDateField className="input mt-1" type="date" name="period_start" defaultValue={month.start} required /></label>
+          <label><span className="label">Fim</span><AppleDateField className="input mt-1" type="date" name="period_end" defaultValue={month.end} required /></label>
           <label><span className="label">Valor investido</span><input className="input mt-1" name="amount" inputMode="decimal" placeholder="0,00" required /></label>
           <label><span className="label">ID da campanha</span><input className="input mt-1" name="campaign_id" placeholder="Opcional" /></label>
           <label><span className="label">Nome da campanha</span><input className="input mt-1" name="campaign_name" placeholder="Opcional" /></label>

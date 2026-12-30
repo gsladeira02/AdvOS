@@ -1,4 +1,5 @@
 'use client';
+import { AppleDateField } from '@/components/AppleDateField';
 import { useEffect,useRef,useState } from 'react';
 import { CalendarClock, X, Pencil, Trash2 } from 'lucide-react';
 import { SCHEDULE_STATES } from '@/lib/whatsappScheduling';
@@ -54,7 +55,7 @@ export function WhatsappSchedulePanel({conversationId,closed,templates,draft,onC
           {selected&&<div className="whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-xs">{selected.body}</div>}
           {keys.map((key,index)=><label key={key} className="block text-xs">Variável {key}<input required className="input mt-1 w-full" value={params[index]||''} onChange={e=>setParams(old=>keys.map((_,i)=>i===index?e.target.value:old[i]||''))}/></label>)}
         </>}
-        <label className="block text-xs font-medium">Data e hora (Brasília)<input type="datetime-local" required className="input mt-1 w-full text-sm" value={date} min={brazilDateTime(new Date().toISOString())} onChange={e=>setDate(e.target.value)}/></label>
+        <label className="block text-xs font-medium">Data e hora (Brasília)<AppleDateField type="datetime-local" required className="input mt-1 w-full text-sm" value={date} min={brazilDateTime(new Date().toISOString())} onValueChange={value => setDate(value)}/></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" required checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> O contato autorizou o recebimento desta mensagem.</label>
         <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy||!ready||!optIn} className="rounded-lg bg-[#075e54] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{editing?'Salvar alterações':'Agendar'}</button>{editing&&<button type="button" onClick={reset} className="rounded-lg bg-slate-100 px-3 py-2 text-xs">Descartar edição</button>}</div>
       </form>}

@@ -1,4 +1,5 @@
 'use client';
+import { AppleDateField } from '@/components/AppleDateField';
 import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 
 import { useState } from 'react';
@@ -151,7 +152,7 @@ export function WhatsappSpecialComposer({ kind, conversation, onClose, onSent }:
 
           {kind === 'event' && <>
             <input className="input" value={eventTitle} onChange={(e)=>setEventTitle(e.target.value)} placeholder="Nome do evento"/>
-            <div className="grid grid-cols-2 gap-2"><input type="date" className="input" value={eventDate} onChange={(e)=>setEventDate(e.target.value)}/><input type="time" className="input" value={eventTime} onChange={(e)=>setEventTime(e.target.value)}/></div>
+            <div className="grid grid-cols-2 gap-2"><AppleDateField type="date" className="input" value={eventDate} onValueChange={value => setEventDate(value)}/><AppleDateField type="time" className="input" value={eventTime} onValueChange={value => setEventTime(value)}/></div>
             <input className="input" value={eventLocation} onChange={(e)=>setEventLocation(e.target.value)} placeholder="Local (opcional)"/>
             <textarea className="input min-h-[70px] resize-none" value={eventNotes} onChange={(e)=>setEventNotes(e.target.value)} placeholder="Observações (opcional)"/>
             <div className="rounded-2xl bg-slate-50 px-3 py-2 text-[10px] font-semibold leading-relaxed text-slate-600">O cliente receberá <b>Confirmar</b>, <b>Talvez</b> e <b>Não posso</b> como respostas rápidas.</div>
