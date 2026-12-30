@@ -2,9 +2,10 @@
 import { AppleDateField } from '@/components/AppleDateField';
 import {allowedFinancialStatus,financialStatus,chargeBreakdown,todayBrazil} from '@/lib/financeSchedule';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { ChevronDown, Filter, Search } from 'lucide-react';
+import { ChevronDown, Filter, Search, X } from 'lucide-react';
 import { FinanceWhatsappCharge, type ChargeTemplateOption } from '@/components/FinanceWhatsappCharge';
 import { dateBR, money } from '@/lib/utils';
 import { TablePagination } from '@/components/TablePagination';
@@ -27,6 +28,19 @@ type FinanceiroSpreadsheetProps = {
 
 type SortKey = 'due_date' | 'amount';
 type SortDir = 'asc' | 'desc';
+type FilterDraft = {
+  clientFilter: string;
+  statusFilters: string[];
+  onlyToday: boolean;
+  dateFrom: string;
+  dateTo: string;
+  sortKey: SortKey;
+  sortDir: SortDir;
+};
+const defaultFilters = (): FilterDraft => ({
+  clientFilter: '', statusFilters: ['atrasado'], onlyToday: false,
+  dateFrom: '', dateTo: '', sortKey: 'due_date', sortDir: 'asc',
+});
 
 function normalize(value: any) {
   return String(value || '')
@@ -95,6 +109,68 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [draft, setDraft] = useState<FilterDraft | null>(null);
+  const filtersOpen = draft !== null;
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const filterDialog = useRef<HTMLDivElement>(null);
+  const filterClose = useRef<HTMLButtonElement>(null);
+  const filterTitleId = useId();
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    filterClose.current?.focus({ preventScroll: true });
+    function onKeyDown(event: KeyboardEvent) {
+      // The existing date picker is a separate portal: let it handle Escape first.
+      if (document.querySelector('.apple-calendar')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDraft(null);
+      } else if (event.key === 'Tab') {
+        const focusable = Array.from(filterDialog.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]'
+        ) || []);
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (first && last && (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
+    }
+    const desktop = window.matchMedia('(min-width: 768px)');
+    function onResize() { if (desktop.matches) setDraft(null); }
+    document.addEventListener('keydown', onKeyDown);
+    desktop.addEventListener('change', onResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      desktop.removeEventListener('change', onResize);
+      filterTrigger.current?.focus({ preventScroll: true });
+    };
+  }, [filtersOpen]);
+
+  function openFilters() {
+    setDraft({ clientFilter, statusFilters: [...statusFilters], onlyToday, dateFrom, dateTo, sortKey, sortDir });
+  }
+
+  function changeDraft(changes: Partial<FilterDraft>) {
+    setDraft(current => current ? { ...current, ...changes } : current);
+  }
+
+  function applyFilters() {
+    if (!draft || (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo)) return;
+    setClientFilter(draft.clientFilter);
+    setStatusFilters(draft.statusFilters);
+    setOnlyToday(draft.onlyToday);
+    setToday(todayBrazil());
+    setDateFrom(draft.dateFrom);
+    setDateTo(draft.dateTo);
+    setSortKey(draft.sortKey);
+    setSortDir(draft.sortDir);
+    setPage(1);
+    setDraft(null);
+  }
 
   useEffect(() => {
     setRows((installments||[]).map(item=>({...item,status:financialStatus(item.status,item.due_date,item.status)})));
@@ -256,14 +332,60 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
             <Search className="field-with-icon__icon text-slate-400" size={14} />
             <input className="input compact-input field-with-icon__input" value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Buscar cliente ou cobrança" />
           </div>
-          <details className="mobile-filter-disclosure md:hidden">
-            <summary title="Filtros" aria-label="Filtros"><Filter size={16} /><span>Filtros</span><ChevronDown size={13} className="disclosure-chevron" /></summary>
-            <div className="mobile-filter-panel">{advancedFilters}</div>
-          </details>
+          <button ref={filterTrigger} type="button" className="btn btn-secondary finance-filter-trigger md:hidden" aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={openFilters}>
+            <Filter size={16} /><span>Filtros</span>
+          </button>
         </div>
         <div className="mt-2">{statusButtons}</div>
         <div className="mt-2 hidden grid-cols-4 gap-2 md:grid">{advancedFilters}</div>
       </div>
+
+      {draft && createPortal(
+        <div className="finance-filter-overlay" onClick={event => { if (event.target === event.currentTarget) setDraft(null); }}>
+          <div ref={filterDialog} className="finance-filter-dialog" role="dialog" aria-modal="true" aria-labelledby={filterTitleId}>
+            <header className="finance-filter-heading">
+              <h2 id={filterTitleId}>Filtros de cobranças</h2>
+              <button ref={filterClose} type="button" className="finance-filter-close" aria-label="Fechar filtros" onClick={() => setDraft(null)}><X size={20} /></button>
+            </header>
+            <div className="finance-filter-content">
+              <div>
+                <span className="label">Status</span>
+                <div className="finance-filter-status">
+                  <button type="button" className={draft.onlyToday ? 'is-active' : ''} aria-pressed={draft.onlyToday} onClick={() => changeDraft({ onlyToday: !draft.onlyToday, dateFrom: '', dateTo: '', statusFilters: draft.onlyToday ? ['atrasado'] : [] })}>Hoje</button>
+                  {[['atrasado', 'Em atraso'], ['pendente', 'Aguardando'], ['pago', 'Recebido']].map(([value, label]) => <button key={value} type="button" className={draft.statusFilters.includes(value) ? 'is-active' : ''} aria-pressed={draft.statusFilters.includes(value)} onClick={() => changeDraft({ statusFilters: draft.statusFilters.includes(value) ? draft.statusFilters.filter(status => status !== value) : [...draft.statusFilters, value] })}>{label}</button>)}
+                </div>
+              </div>
+              <label><span className="label">Cliente</span>
+                <select className="input" value={draft.clientFilter} onChange={event => changeDraft({ clientFilter: event.target.value })}>
+                  <option value="">Todos os clientes</option>
+                  {clients.map(client => <option value={client.id} key={client.id}>{client.name}</option>)}
+                </select>
+              </label>
+              <div className="finance-filter-dates">
+                <label><span className="label">Data inicial</span><AppleDateField className="input" value={draft.dateFrom} onValueChange={value => changeDraft({ onlyToday: false, dateFrom: value })} type="date" aria-label="Data inicial" /></label>
+                <label><span className="label">Data final</span><AppleDateField className="input" value={draft.dateTo} onValueChange={value => changeDraft({ onlyToday: false, dateTo: value })} type="date" aria-label="Data final" /></label>
+              </div>
+              {draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo && <p role="alert" className="text-xs text-red-700">A data inicial deve ser anterior ou igual à data final.</p>}
+              <label><span className="label">Ordenar por</span>
+                <select className="input" value={draft.sortKey} onChange={event => changeDraft({ sortKey: event.target.value as SortKey })}>
+                  <option value="due_date">Vencimento</option><option value="amount">Valor</option>
+                </select>
+              </label>
+              <div>
+                <span className="label">Ordem</span>
+                <div className="finance-filter-order" role="group" aria-label="Ordem">
+                  <button type="button" className={draft.sortDir === 'asc' ? 'is-active' : ''} aria-pressed={draft.sortDir === 'asc'} onClick={() => changeDraft({ sortDir: 'asc' })}>↑ Crescente</button>
+                  <button type="button" className={draft.sortDir === 'desc' ? 'is-active' : ''} aria-pressed={draft.sortDir === 'desc'} onClick={() => changeDraft({ sortDir: 'desc' })}>↓ Decrescente</button>
+                </div>
+              </div>
+            </div>
+            <footer className="finance-filter-footer">
+              <button type="button" className="btn btn-ghost" onClick={() => setDraft({ ...defaultFilters(), statusFilters: [] })}>Limpar filtros</button>
+              <button type="button" className="btn btn-primary" disabled={!!(draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo)} onClick={applyFilters}>Aplicar filtros</button>
+            </footer>
+          </div>
+        </div>, document.body
+      )}
 
       {statusError && <div className="border-b border-red-100 bg-red-50 px-4 py-2 text-[11px] font-bold text-red-700">{statusError}</div>}
 

@@ -39,6 +39,7 @@ import { WhatsappLocationCard } from '@/components/WhatsappLocationCard';
 import { ClientAvatar } from '@/components/ClientAvatar';
 import { isStandalonePwa, transcribeInBrowser } from '@/lib/browserWhisper';
 import { receivedForwardingLabel } from '@/lib/whatsappForwarding';
+import { WhatsappImageViewer, type WhatsappImagePreview } from '@/components/WhatsappImageViewer';
 
 export type WhatsappTemplateOption = {
   id: string;
@@ -248,8 +249,8 @@ function mediaKind(message: any) {
   const type = String(message?.message_type || message?.type || '').toLowerCase();
   const mime = String(message?.mime_type || '').toLowerCase();
   const name = String(message?.file_name || '').toLowerCase();
-  if (type === 'sticker' || mime === 'image/webp' || name.endsWith('.webp')) return 'sticker';
-  if (type === 'image' || mime.startsWith('image/')) return 'image';
+  if (type === 'sticker' || (!type && message?.raw_payload?.sticker)) return 'sticker';
+  if (type === 'image' || mime.startsWith('image/') || /\.(?:jpe?g|png|gif|webp)$/.test(name)) return 'image';
   if (type === 'video' || mime.startsWith('video/')) return 'video';
   if (type === 'audio' || mime.startsWith('audio/')) return 'audio';
   if (type === 'document' || message?.file_name || message?.storage_path) return 'document';
@@ -634,6 +635,8 @@ export function WhatsappThread({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [filePreview, setFilePreview] = useState('');
+  const [imagePreview, setImagePreview] = useState<WhatsappImagePreview | null>(null);
+  useEffect(() => { setImagePreview(null); }, [threadIdentity]);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [forwardSelectionMode, setForwardSelectionMode] = useState(false);
   const [selectedForwardIds, setSelectedForwardIds] = useState<Set<string>>(() => new Set());
@@ -1644,9 +1647,14 @@ export function WhatsappThread({
     }
 
     if (kind === 'image') {
+      const thumbnail = <img src={mediaUrl} alt={fileName || 'Imagem'} className="max-h-64 max-w-full rounded-xl object-cover" />;
       return (
         <div className="space-y-1.5">
-          {mediaUrl ? <img src={mediaUrl} alt={fileName || 'Imagem'} className="max-h-64 rounded-xl object-cover" /> : <div className="flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2"><ImageIcon size={16} /> Imagem</div>}
+          {mediaUrl ? (forwardSelectionMode ? thumbnail : <button type="button" className="whatsapp-image-open" aria-label="Abrir imagem" title="Abrir imagem" onClick={event => {
+            event.stopPropagation();
+            if (longPressTriggeredRef.current) { longPressTriggeredRef.current = false; return; }
+            setImagePreview({ src: mediaUrl, downloadUrl, name: String(message.file_name || 'Imagem do WhatsApp') });
+          }}>{thumbnail}</button>) : <div className="flex items-center gap-2 rounded-xl bg-black/5 px-3 py-2"><ImageIcon size={16} /> Imagem</div>}
           {message.body && <div className="whatsapp-message-body whitespace-pre-wrap leading-relaxed">{message.body}</div>}
           {downloadUrl && <a href={downloadUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-1 text-[10px] font-black text-[#075e54] hover:underline"><Download size={12} /> Salvar imagem</a>}
         </div>
@@ -2055,6 +2063,8 @@ export function WhatsappThread({
         </div>
       </div>
       )}
+
+      {imagePreview && <WhatsappImageViewer preview={imagePreview} onClose={() => setImagePreview(null)} />}
 
       {clientPanel&&!conversation?.virtual&&<WhatsappClientPanel conversationId={threadIdentity} messageId={clientPanel.messageId} onClose={()=>setClientPanel(null)}/>}
       {scheduleOpen&&!conversation?.virtual&&<WhatsappSchedulePanel conversationId={threadIdentity} closed={isClosed} templates={templates} draft={text} onClose={()=>setScheduleOpen(false)}/>}
