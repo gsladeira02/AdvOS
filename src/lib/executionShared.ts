@@ -93,16 +93,19 @@ export function executionDashboardMonth(month:string,today:string):{start:string
   const end=month+'-'+String(days).padStart(2,'0');
   return {start:month+'-01',end:end>today?today:end};
 }
-export function executionDashboardTotals(records:ExecutionRecord[],receipts:ExecutionReceipt[],start:string|null,end:string){
+export function executionDashboardTotals(records:ExecutionRecord[],receipts:ExecutionReceipt[],start:string|null,end:string,comarcaFilter='all'){
+  const matchingRecords=records.filter(record=>matchesExecutionComarca(record.comarca,comarcaFilter));
+  const matchingIds=new Set(matchingRecords.map(record=>record.id));
   const receivedByRecord=new Map<string,number>();
   let received=0,receiptsCount=0,remaining=0,outstandingCount=0,unknownCount=0;
   for(const receipt of receipts){
+    if(!matchingIds.has(receipt.execution_record_id))continue;
     const amount=Number(receipt.amount_cents);
     if(!Number.isSafeInteger(amount)||amount<1||receipt.receipt_date>end)continue;
     receivedByRecord.set(receipt.execution_record_id,(receivedByRecord.get(receipt.execution_record_id)||0)+amount);
     if(start==null||receipt.receipt_date>=start){received+=amount;receiptsCount++;}
   }
-  for(const record of records){
+  for(const record of matchingRecords){
     const stamp=[record.registered_at,record.last_generated_at].filter((stamp):stamp is string=>Boolean(stamp)).sort((a,b)=>new Date(a).getTime()-new Date(b).getTime())[0];
     const date=stamp?todayInBrazilDate(stamp):null;
     if(!date||date>end)continue;
@@ -290,3 +293,4 @@ export function executionComarcaOptions(values:(string|null|undefined)[]):string
 export function matchesExecutionComarca(value:string|null|undefined, filter:string):boolean {
   return filter==='all'||executionComarcaKey(value)===filter;
 }
+

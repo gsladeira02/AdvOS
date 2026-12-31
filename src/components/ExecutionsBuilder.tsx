@@ -260,7 +260,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
         onClick={()=>setView('history')}>Geradas ({records.length})</button>
     </section>
     {view==='history'?<>
-      <ExecutionDashboard records={records} receipts={receiptRows} today={today}/>
+      <ExecutionDashboard records={records} receipts={receiptRows} today={today} comarca={historyComarca} onComarcaChange={setHistoryComarca}/>
       <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -466,5 +466,6 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     {receiptRecord&&<ExecutionReceiptDialog key={receiptRecord.id} record={receiptRecord} name={recordNames.get(receiptRecord.client_id||'')||receiptRecord.client_name} receipts={receiptGroups.get(receiptRecord.id)||[]} today={today} onSaved={receiptSaved} onClose={()=>{setReceiptRecordId(null);router.refresh();}}/>}
   </div>;
 }
+
 
 

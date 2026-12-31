@@ -144,3 +144,26 @@ test('comarca filters match case, accents and spacing and keep unidentified valu
   assert.equal(matchesExecutionComarca('Vitória/ES',''),false);
   assert.equal(matchesExecutionComarca(null,'all'),true);
 });
+
+
+test('dashboard comarca filter scopes receipts and outstanding balances while retaining period cutoff',()=>{
+  const records=[
+    {id:'a',comarca:'Vitória/ES',registered_at:'2026-10-01T12:00:00Z',last_total_cents:100000},
+    {id:'b',comarca:'Cariacica/ES',registered_at:'2026-10-01T12:00:00Z',last_total_cents:80000},
+    {id:'c',comarca:null,registered_at:'2026-10-01T12:00:00Z',last_total_cents:50000},
+    {id:'d',comarca:'VITORIA / es',registered_at:'2026-11-01T12:00:00Z',last_total_cents:null},
+  ];
+  const receipts=[
+    {execution_record_id:'a',amount_cents:20000,receipt_date:'2026-11-15'},
+    {execution_record_id:'a',amount_cents:10000,receipt_date:'2026-12-10'},
+    {execution_record_id:'b',amount_cents:30000,receipt_date:'2026-12-05'},
+    {execution_record_id:'c',amount_cents:5000,receipt_date:'2026-12-10'},
+    {execution_record_id:'a',amount_cents:10000,receipt_date:'2027-01-10'},
+  ];
+  const totals=filter=>executionDashboardTotals(records,receipts,'2026-12-01','2026-12-31',filter);
+  assert.deepEqual(totals(executionComarcaKey('Vitória/ES')),{received:10000,receiptsCount:1,remaining:70000,outstandingCount:1,unknownCount:1});
+  assert.deepEqual(totals(executionComarcaKey('Cariacica/ES')),{received:30000,receiptsCount:1,remaining:50000,outstandingCount:1,unknownCount:0});
+  assert.deepEqual(totals(''),{received:5000,receiptsCount:1,remaining:45000,outstandingCount:1,unknownCount:0});
+  assert.deepEqual(totals('all'),{received:45000,receiptsCount:3,remaining:165000,outstandingCount:3,unknownCount:1});
+  assert.deepEqual(totals('serra/es'),{received:0,receiptsCount:0,remaining:0,outstandingCount:0,unknownCount:0});
+});
