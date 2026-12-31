@@ -15,7 +15,7 @@ function qs(v?: string | string[]) {
 }
 
 function importTypeLabel(value?: string) {
-  const labels: Record<string, string> = { auto: 'Clientes e cobranças', clients: 'Somente clientes', payments: 'Somente cobranças' };
+  const labels: Record<string, string> = { auto: 'Clientes e cobranças', clients: 'Somente clientes', payments: 'Somente cobranças', aic: 'Planilha AIC' };
   return labels[String(value || '')] || value || '-';
 }
 
@@ -38,13 +38,13 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
   return (
     <div>
       <PageHeader
-        title="Importação do Asaas"
+        title="Importar"
       />
 
       {query?.ok && (
         <section className="card mb-6 border-green-200 bg-green-50 p-4 text-sm text-green-800">
           <b>Importação concluída.</b>{' '}
-          Clientes criados: {query.clientes_criados || 0}. Clientes atualizados: {query.clientes_atualizados || 0}. Cobranças criadas: {query.cobrancas_criadas || 0}. Cobranças atualizadas: {query.cobrancas_atualizadas || 0}. Linhas ignoradas: {query.ignoradas || 0}.
+          Clientes criados: {query.clientes_criados || 0}. Clientes atualizados: {query.clientes_atualizados || 0}. {query.aic ? <>Sem cadastro correspondente: {query.sem_cadastro || 0}. Já atualizados: {query.sem_alteracao || 0}. Ocorrências: {query.ocorrencias || 0}.</> : <>Cobranças criadas: {query.cobrancas_criadas || 0}. Cobranças atualizadas: {query.cobrancas_atualizadas || 0}.</>} Linhas ignoradas: {query.ignoradas || 0}.
         </section>
       )}
 
@@ -58,7 +58,8 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
         <section className="card mb-6 border-green-200 bg-green-50 p-4 text-sm text-green-800">
           <b>Limpeza concluída.</b>{' '}
           Cobranças duplicadas removidas: {query.cobrancas_removidas || 0}. Contratos vazios removidos: {query.contratos_removidos || 0}. Clientes duplicados mesclados: {query.clientes_mesclados || 0}.
-          {Number(query.clientes_ignorados || 0) > 0 && <> {query.clientes_ignorados} cliente(s) foram preservados por terem conversa do WhatsApp vinculada.</>}
+          {Number(query.clientes_ignorados || 0) > 0 && <> {query.clientes_ignorados} cliente(s) foram preservados por vínculo ou divergência de identidade.</>}
+          {Number(query.cobrancas_ignoradas || 0) > 0 && <> {query.cobrancas_ignoradas} cobrança(s) foram preservadas por divergência ou vínculo.</>}
         </section>
       )}
 
@@ -98,7 +99,7 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
                   <td>{Number(b.inserted_clients || 0)} criados / {Number(b.updated_clients || 0)} atualizados</td>
                   <td>{Number(b.inserted_payments || 0)} criadas / {Number(b.updated_payments || 0)} atualizadas</td>
                   <td>{Number(b.skipped_rows || 0)}</td>
-                  <td>{Array.isArray(b.errors) && b.errors.length ? `${b.errors.length} ${b.errors.length === 1 ? 'ocorrência' : 'ocorrências'}` : '-'}</td>
+                  <td>{Array.isArray(b.errors) && b.errors.length ? <details><summary className="cursor-pointer">{b.errors.length} {b.errors.length === 1 ? 'ocorrência' : 'ocorrências'}</summary><ul className="mt-2 space-y-1 text-xs max-h-48 overflow-y-auto">{b.errors.map((error: unknown, i: number) => <li key={i} className="break-safe">{String(error)}</li>)}</ul></details> : '-'}</td>
                 </tr>
               ))}
               {!batchesRes.data?.length && <tr><td colSpan={7} className="text-slate-500">Nenhuma importação registrada.</td></tr>}
@@ -110,3 +111,4 @@ export default async function ImportarAsaas({ searchParams }: { searchParams?: P
     </div>
   );
 }
+

@@ -41,7 +41,7 @@ const primaryItems = [
 const adminItems = [
   ['/app/usuarios', 'Usuários', UserCog],
   ['/app/integracoes', 'Integrações', Plug],
-  ['/app/integracoes/asaas/importar', 'Importar Asaas', UploadCloud],
+  ['/app/integracoes/asaas/importar', 'Importar', UploadCloud],
   ['/app/configuracoes', 'Configurações', Settings],
   ['/app/seguranca', 'Segurança', ShieldCheck],
   ['/app/auditoria', 'Auditoria', ShieldCheck],
@@ -62,7 +62,7 @@ const mobileItems = [
 
 function isActive(pathname: string, href: string) {
   // Rotas que também são itens-pai não devem ficar selecionadas junto com
-  // uma opção filha explícita (ex.: Integrações + Importar Asaas).
+  // uma opção filha explícita (ex.: Integrações + Importar).
   if (href === '/app/dashboard' || href === '/app/integracoes') return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -129,3 +129,4 @@ export function MobileMoreMenu({ admin }: { admin: boolean }) {
     </details>
   );
 }
+

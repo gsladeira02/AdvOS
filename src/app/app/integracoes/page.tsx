@@ -162,7 +162,7 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
           <div className="mt-3 flex flex-wrap gap-2">
             <form action="/api/asaas/test" method="post"><button className="btn btn-secondary">Testar conexão</button></form>
             <form action="/api/asaas/create-webhook" method="post"><button className="btn btn-secondary">Criar webhook</button></form>
-            <Link href="/app/integracoes/asaas/importar" className="btn btn-primary">Importação inicial</Link>
+            <Link href="/app/integracoes/asaas/importar" className="btn btn-primary">Importar</Link>
           </div>
         </section>
 
@@ -291,3 +291,4 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
     </div>
   );
 }
+

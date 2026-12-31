@@ -25,7 +25,7 @@ const APPS:AppDef[] = [
   {id:'whatsapp',name:'WhatsApp',href:'/app/whatsapp',icon:MessageCircle,color:'#20a66a',category:'Comunicação'},
   {id:'agenda',name:'Agenda',href:'/app/agenda',icon:CalendarDays,color:'#df685e',category:'Organização'},
   {id:'relatorios',name:'Relatórios',href:'/app/marketing',icon:FileBarChart,color:'#8b6bd6',category:'Gestão'},
-  {id:'asaas',name:'Importar Asaas',href:'/app/integracoes/asaas/importar',icon:UploadCloud,color:'#7058c9',category:'Integrações'},
+  {id:'asaas',name:'Importar',href:'/app/integracoes/asaas/importar',icon:UploadCloud,color:'#7058c9',category:'Integrações'},
   {id:'configuracoes',name:'Configurações',href:'/app/configuracoes',icon:Settings,color:'#64748b',category:'Sistema'},
   {id:'servicos',name:'Serviços',href:'/app/servicos',icon:CheckSquare,color:'#438b9b',category:'Escritório'},
   {id:'processos',name:'Processos',href:'/app/processos',icon:Scale,color:'#927345',category:'Escritório'},
@@ -333,3 +333,4 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
     <footer className="os-statusline"><span><span className="os-status-dot"/> ADV-OS Desktop</span><span>{firmName}</span></footer>
   </div>;
 }
+

@@ -5,7 +5,8 @@ import { Trash2, Upload } from 'lucide-react';
 import type { AsaasProgress } from '@/lib/asaasProgress';
 
 type Service = { id: string; name: string; active?: boolean };
-type Operation = 'import' | 'deduplicate';
+type Operation = 'import' | 'aic' | 'deduplicate';
+type Source = 'asaas' | 'aic';
 
 function Progress({ progress }: { progress: AsaasProgress }) {
   const measurable = typeof progress.total === 'number' && typeof progress.completed === 'number';
@@ -20,6 +21,7 @@ function Progress({ progress }: { progress: AsaasProgress }) {
 }
 
 export function AsaasImportActions({ services }: { services: Service[] }) {
+  const [source, setSource] = useState<Source>('asaas');
   const [operation, setOperation] = useState<Operation | null>(null);
   const [progress, setProgress] = useState<AsaasProgress>({ stage: 'Iniciando' });
   const [error, setError] = useState('');
@@ -35,7 +37,7 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
     setError('');
     setProgress({ stage: 'Iniciando' });
     try {
-      const response = await fetch('/api/asaas/' + kind, { method: 'POST', body, headers: { Accept: 'application/x-ndjson' } });
+      const response = await fetch(kind === 'aic' ? '/api/aic/import' : '/api/asaas/' + kind, { method: 'POST', body, headers: { Accept: 'application/x-ndjson' } });
       if (response.redirected) {
         window.location.assign(response.url);
         return;
@@ -73,19 +75,31 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
   return <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
     <section className="card p-5">
       <h2 className="text-lg font-black">Importar arquivo</h2>
-      <form action="/api/asaas/import" method="post" encType="multipart/form-data" onSubmit={e => void submit(e, 'import')} className="mt-4 space-y-4">
+      <form action={source === 'aic' ? '/api/aic/import' : '/api/asaas/import'} method="post" encType="multipart/form-data" onSubmit={e => void submit(e, source === 'aic' ? 'aic' : 'import')} className="mt-4 space-y-4">
         <fieldset disabled={!!operation} className="space-y-4">
-          <label className="block"><span className="label">Arquivo do Asaas</span><input type="file" name="file" accept=".csv,.xlsx,.xls" required className="input mt-1" /></label>
-          <div className="grid gap-3 md:grid-cols-2">
-            <label><span className="label">Tipo de importação</span><select className="input mt-1" name="import_type" defaultValue="auto"><option value="auto">Clientes e cobranças</option><option value="clients">Somente clientes</option><option value="payments">Somente cobranças</option></select></label>
-            <label><span className="label">Serviço padrão</span><select className="input mt-1" name="service_id" defaultValue=""><option value="">Sem serviço padrão</option>{services.map(s => <option key={s.id} value={s.id}>{s.name}{s.active === false ? ' (inativo)' : ''}</option>)}</select></label>
-          </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="create_missing_clients" value="true" defaultChecked />Criar clientes inexistentes</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="update_existing_clients" value="true" defaultChecked />Atualizar clientes existentes</label>
-          <button type="submit" className="btn btn-primary"><Upload size={15} />{operation === 'import' ? 'Importando…' : 'Importar'}</button>
+          <label className="block"><span className="label">Origem</span>
+            <select className="input mt-1" value={source} onChange={e => setSource(e.target.value as Source)}>
+              <option value="asaas">Asaas</option>
+              <option value="aic">Planilha AIC</option>
+            </select>
+          </label>
+          <label className="block"><span className="label">{source === 'aic' ? 'Planilha AIC (Dados Contrato)' : 'Arquivo do Asaas'}</span><input key={source} type="file" name="file" accept={source === 'aic' ? '.xlsx,.xls' : '.csv,.xlsx,.xls'} required className="input mt-1" /></label>
+          {source === 'aic' ? <>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="create_missing_clients" value="true" />Criar clientes inexistentes</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="overwrite_existing_clients" value="true" />Substituir dados cadastrais já preenchidos</label>
+            <p className="text-xs opacity-75">Preenche dados cadastrais e contratuais. Cobranças e pagamentos são preservados.</p>
+          </> : <>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label><span className="label">Tipo de importação</span><select className="input mt-1" name="import_type" defaultValue="auto"><option value="auto">Clientes e cobranças</option><option value="clients">Somente clientes</option><option value="payments">Somente cobranças</option></select></label>
+              <label><span className="label">Serviço padrão</span><select className="input mt-1" name="service_id" defaultValue=""><option value="">Sem serviço padrão</option>{services.map(s => <option key={s.id} value={s.id}>{s.name}{s.active === false ? ' (inativo)' : ''}</option>)}</select></label>
+            </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="create_missing_clients" value="true" defaultChecked />Criar clientes inexistentes</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="update_existing_clients" value="true" defaultChecked />Atualizar clientes existentes</label>
+          </>}
+          <button type="submit" className="btn btn-primary"><Upload size={15} />{operation === 'import' || operation === 'aic' ? 'Importando…' : 'Importar'}</button>
         </fieldset>
       </form>
-      {operation === 'import' && <Progress progress={progress}/>}
+      {(operation === 'import' || operation === 'aic') && <Progress progress={progress}/>}
     </section>
     <section className="card p-5 self-start">
       <h2 className="text-lg font-black mb-4">Duplicações</h2>
@@ -97,3 +111,4 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
     {error && <div className="card p-3 text-sm text-red-700 lg:col-span-2" role="alert">{error}</div>}
   </div>;
 }
+
