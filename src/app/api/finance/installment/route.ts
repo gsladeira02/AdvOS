@@ -89,6 +89,7 @@ export async function POST(req: Request) {
       .eq('law_firm_id', profile.law_firm_id).eq('id', installmentId).maybeSingle();
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
+    if (current.provider === 'execucao') throw new SecurityError('Recebimento por execução. Gerencie na aba Execuções.', 400);
 
     if (action === 'delete') {
       const { error } = await admin.from('financial_installments').delete().eq('law_firm_id', profile.law_firm_id).eq('id', installmentId);
@@ -209,3 +210,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Não foi possível atualizar a cobrança.') }, { status });
   }
 }
+

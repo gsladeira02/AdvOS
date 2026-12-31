@@ -85,6 +85,39 @@ export function executionHistoryStage(row:Pick<ExecutionRecord,'last_total_cents
   }
   return row.protocolled_at?'protocolled':'generated';
 }
+export function executionDashboardMonth(month:string,today:string):{start:string;end:string}|null {
+  if(!/^\d{4}-\d{2}$/.test(month)||month<'1900-01'||month>today.slice(0,7))return null;
+  const [year,m]=month.split('-').map(Number);
+  if(m<1||m>12)return null;
+  const days=new Date(Date.UTC(year,m,0)).getUTCDate();
+  const end=month+'-'+String(days).padStart(2,'0');
+  return {start:month+'-01',end:end>today?today:end};
+}
+export function executionDashboardTotals(records:ExecutionRecord[],receipts:ExecutionReceipt[],start:string|null,end:string){
+  const receivedByRecord=new Map<string,number>();
+  let received=0,receiptsCount=0,remaining=0,outstandingCount=0,unknownCount=0;
+  for(const receipt of receipts){
+    const amount=Number(receipt.amount_cents);
+    if(!Number.isSafeInteger(amount)||amount<1||receipt.receipt_date>end)continue;
+    receivedByRecord.set(receipt.execution_record_id,(receivedByRecord.get(receipt.execution_record_id)||0)+amount);
+    if(start==null||receipt.receipt_date>=start){received+=amount;receiptsCount++;}
+  }
+  for(const record of records){
+    const stamp=[record.registered_at,record.last_generated_at].filter((stamp):stamp is string=>Boolean(stamp)).sort((a,b)=>new Date(a).getTime()-new Date(b).getTime())[0];
+    const date=stamp?todayInBrazilDate(stamp):null;
+    if(!date||date>end)continue;
+    const balance=executionReceiptBalance(record.last_total_cents,receivedByRecord.get(record.id)||0);
+    if(balance.remaining==null){unknownCount++;continue;}
+    remaining+=balance.remaining;
+    if(balance.remaining>0)outstandingCount++;
+  }
+  return {received,receiptsCount,remaining,outstandingCount,unknownCount};
+}
+function todayInBrazilDate(stamp:string) {
+  const d=new Date(stamp);
+  if(!Number.isFinite(d.getTime()))return null;
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+}
 export type ExecutionHistorySortKey = 'client' | 'comarca' | 'generated' | 'total' | 'received' | 'remaining' | 'protocol';
 export type ExecutionHistorySortDir = 'asc' | 'desc';
 export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionHistorySortKey, direction: ExecutionHistorySortDir, nameFor: (row: ExecutionRecord) => string = row=>row.client_name, receivedFor: (row:ExecutionRecord)=>number = ()=>0) {

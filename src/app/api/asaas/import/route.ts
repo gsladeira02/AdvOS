@@ -397,6 +397,12 @@ async function importAsaas(req: Request, { session, profile }: Awaited<ReturnTyp
         // Isso fazia a mesma planilha criar novas cobranças em uma reimportação.
         const importKey = paymentId || `${client.id}:${dueDate || 'sem-data'}:${paymentValue}:${normalizeText(contractDescription)}`;
 
+        const archived = await admin.rpc('advos_is_execution_archived_charge', {
+          p_firm: profile.law_firm_id, p_external: paymentId || null, p_import: importKey || null,
+        });
+        if (archived.error) throw archived.error;
+        if (archived.data === true) { stats.skippedRows++; continue; }
+
         let existingInstallment: any = null;
         if (paymentId) {
           const { data } = await admin
@@ -438,6 +444,7 @@ async function importAsaas(req: Request, { session, profile }: Awaited<ReturnTyp
             raw_payload: row,
             updated_at: new Date().toISOString(),
           }).eq('id', existingInstallment.id).eq('law_firm_id', profile.law_firm_id);
+          if (error?.code === 'P0098') { stats.skippedRows++; continue; }
           if (error) throw error;
           stats.updatedPayments++;
         } else {
@@ -473,9 +480,10 @@ async function importAsaas(req: Request, { session, profile }: Awaited<ReturnTyp
             // Com os índices únicos da v9.53, duas importações simultâneas podem
             // disputar a mesma cobrança. Nesse caso, removemos o contrato que
             // acabou de ser criado e tratamos a linha como já existente.
-            if (installmentError.code === '23505') {
+            if (installmentError.code === '23505' || installmentError.code === 'P0098') {
               await admin.from('financial_contracts').delete().eq('id', contract.id).eq('law_firm_id', profile.law_firm_id);
-              stats.updatedPayments++;
+              if (installmentError.code === 'P0098') stats.skippedRows++;
+              else stats.updatedPayments++;
             } else {
               throw installmentError;
             }

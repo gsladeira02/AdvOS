@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { ExecutionsBuilder } from '@/components/ExecutionsBuilder';
-import { missingExecutionFields, isOverdueCollectible, isOutstandingCollectible, todayInBrazil, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionReceipt } from '@/lib/executionShared';
+import { extractClientComarca, missingExecutionFields, isOverdueCollectible, isOutstandingCollectible, todayInBrazil, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionReceipt } from '@/lib/executionShared';
 
 export default async function ExecucoesPage() {
   const { profile } = await getCurrentProfile();
@@ -47,6 +47,12 @@ export default async function ExecucoesPage() {
   const byClient = new Map<string, ExecutionInstallment[]>();
   outstanding.forEach(item => byClient.set(item.client_id, [...(byClient.get(item.client_id) || []), item]));
   const allClients = (c as ExecutionClient[]).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  const clientById=new Map(allClients.map(client=>[client.id,client]));
+  const displayHistory=history.map(record=>{
+    if(record.comarca?.trim()||!record.client_id)return record;
+    const client=clientById.get(record.client_id);
+    return client?{...record,comarca:extractClientComarca(client.address,client.city,client.state)}:record;
+  });
   // Clientes com 1+ parcela vencida sempre aparecem; campos obrigatórios são
   // conferidos separadamente no formulário e na API de geração.
   const eligible = allClients.filter(client =>
@@ -59,7 +65,7 @@ export default async function ExecucoesPage() {
     <ExecutionsBuilder
       clients={eligible}
       installments={outstanding.filter(row => eligibleIds.has(row.client_id))}
-      history={history}
+      history={displayHistory}
       receipts={receipts}
       clientOptions={allClients.map(client=>({id:client.id,name:client.name}))}
       today={today}

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { unzipSync, zipSync } from 'fflate';
 import { DollarSign, RotateCw } from 'lucide-react';
 import { ExecutionReceiptDialog } from '@/components/ExecutionReceiptDialog';
+import { ExecutionDashboard } from '@/components/ExecutionDashboard';
 import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, executionHistoryStage, type ExecutionHistoryStage, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
 const normalizeName=(value:string)=>value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
@@ -219,15 +220,16 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   return <div className="space-y-5">
     <section className="card flex flex-wrap gap-2 p-2" aria-label="Áreas de execução">
       <button type="button" className={'btn '+(view==='pending'?'btn-primary':'btn-secondary')} aria-pressed={view==='pending'} disabled={busy||manualBusy}
-        onClick={()=>setView('pending')}>A gerar ({pendingClients.length})</button>
+        onClick={()=>setView('pending')}>Gerar ({pendingClients.length})</button>
       <button type="button" className={'btn '+(view==='history'?'btn-primary':'btn-secondary')} aria-pressed={view==='history'} disabled={busy||manualBusy}
-        onClick={()=>setView('history')}>Já geradas ({records.length})</button>
+        onClick={()=>setView('history')}>Geradas ({records.length})</button>
     </section>
     {view==='history'?<>
+      <ExecutionDashboard records={records} receipts={receiptRows} today={today}/>
       <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black">Execuções já geradas</h2>
+            <h2 className="text-lg font-black">Execuções geradas</h2>
             <p className="mt-1 text-xs text-slate-500">{records.filter(r=>!r.protocolled_at).length} a protocolar · {records.filter(r=>!!r.protocolled_at).length} protocoladas</p>
           </div>
           <button type="button" className="btn btn-secondary" onClick={()=>setManualOpen(open=>!open)} disabled={manualBusy}>
@@ -306,7 +308,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     </section>}
     <section className="card p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div><p className="text-xs text-slate-500">A gerar</p><p className="text-2xl font-black">{pendingClients.length}</p></div>
+        <div><p className="text-xs text-slate-500">Gerar</p><p className="text-2xl font-black">{pendingClients.length}</p></div>
         <div><p className="text-xs text-slate-500">Prontos para executar</p><p className="text-2xl font-black">{pendingClients.filter(c=>missingExecutionFields(c).length===0).length}</p></div>
         <div><p className="text-xs text-slate-500">Cadastro pendente</p><p className="text-2xl font-black">{pendingClients.filter(c=>missingExecutionFields(c).length>0).length}</p></div>
         <div><p className="text-xs text-slate-500">Sem parcelas vencidas</p><p className="text-2xl font-black">{withoutOverdueCount}</p></div>

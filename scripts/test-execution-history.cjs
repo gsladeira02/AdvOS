@@ -101,3 +101,27 @@ test('history status reflects successful receipt stages and preserves manual pro
   assert.equal(executionHistoryStage({last_total_cents:null,protocolled_at:null},100000),'partial');
   assert.equal(executionHistoryStage({last_total_cents:0,protocolled_at:null},0),'generated');
 });
+
+const {executionDashboardMonth,executionDashboardTotals}=load('src/lib/executionShared.ts');
+test('dashboard month filters end on the correct day and reject future months',()=>{
+  assert.deepEqual(executionDashboardMonth('2024-02','2026-12-31'),{start:'2024-02-01',end:'2024-02-29'});
+  assert.deepEqual(executionDashboardMonth('2026-12','2026-12-17'),{start:'2026-12-01',end:'2026-12-17'});
+  assert.equal(executionDashboardMonth('2027-01','2026-12-31'),null);
+  assert.equal(executionDashboardMonth('2025-13','2026-12-31'),null);
+});
+test('dashboard receipts use selected dates, outstanding reflects all payments by cutoff and excludes unknown values',()=>{
+  const rows=[
+    {id:'a',registered_at:'2026-10-01T12:00:00Z',last_generated_at:'2026-12-29T12:00:00Z',last_total_cents:100000},
+    {id:'b',registered_at:'2026-12-01T12:00:00Z',last_generated_at:null,last_total_cents:80000},
+    {id:'c',registered_at:'2026-10-01T12:00:00Z',last_generated_at:null,last_total_cents:null},
+    {id:'d',registered_at:'2027-01-01T03:30:00Z',last_generated_at:null,last_total_cents:10000},
+  ];
+  const receipts=[
+    {execution_record_id:'a',amount_cents:20000,receipt_date:'2026-10-15'},
+    {execution_record_id:'a',amount_cents:30000,receipt_date:'2026-12-01'},
+    {execution_record_id:'b',amount_cents:80000,receipt_date:'2026-12-30'},
+  ];
+  assert.deepEqual(executionDashboardTotals(rows,receipts,'2026-10-01','2026-10-31'),{received:20000,receiptsCount:1,remaining:80000,outstandingCount:1,unknownCount:1});
+  assert.deepEqual(executionDashboardTotals(rows,receipts,'2026-12-01','2026-12-31'),{received:110000,receiptsCount:2,remaining:50000,outstandingCount:1,unknownCount:1});
+  assert.deepEqual(executionDashboardTotals(rows,receipts,null,'2026-12-31'),{received:130000,receiptsCount:3,remaining:50000,outstandingCount:1,unknownCount:1});
+});

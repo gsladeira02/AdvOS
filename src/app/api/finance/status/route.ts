@@ -42,6 +42,7 @@ export async function POST(req: Request) {
 
     if (currentError) throw currentError;
     if (!current?.id) throw new SecurityError('Cobrança não encontrada.', 404);
+    if (current.provider === 'execucao') throw new SecurityError('Recebimento por execução. Gerencie na aba Execuções.', 400);
     if (String(current.provider || '').toLowerCase() === 'asaas' && current.external_id) throw new SecurityError('O status desta cobrança é controlado pelo Asaas e será sincronizado automaticamente pelo webhook.', 400);
 
     if(!allowedFinancialStatus(status,current.due_date,financialStatus(current.status,current.due_date,current.status)))throw new SecurityError('O status deve respeitar o vencimento; cobranças vencidas só podem passar para pagamento recebido.',400);
@@ -80,3 +81,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'Não foi possível alterar o status da cobrança.') }, { status });
   }
 }
+

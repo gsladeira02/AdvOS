@@ -97,6 +97,27 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
   const [active,setActive]=useState('');
   const zCounter=useRef(10);
   const dockDrag=useRef('');
+  const [dockTooltip,setDockTooltip]=useState<{name:string;x:number}|null>(null);
+  const dockWrap=useRef<HTMLElement|null>(null);
+  const showDockTooltip=(element:HTMLButtonElement,name:string)=>{
+    const bounds=element.getBoundingClientRect(),wrap=dockWrap.current?.getBoundingClientRect();
+    if(wrap){
+      const half=Math.min(window.innerWidth/2-8,Math.ceil(name.length*3.8+12));
+      const center=Math.max(half+8,Math.min(window.innerWidth-half-8,bounds.left+bounds.width/2));
+      setDockTooltip({name,x:center-wrap.left});
+    }
+  };
+  const dockTooltipEvents=(name:string)=>({
+    onMouseEnter:(e:React.MouseEvent<HTMLButtonElement>)=>showDockTooltip(e.currentTarget,name),
+    onMouseLeave:()=>setDockTooltip(null),
+    onFocus:(e:React.FocusEvent<HTMLButtonElement>)=>showDockTooltip(e.currentTarget,name),
+    onBlur:()=>setDockTooltip(null),
+  });
+  useEffect(()=>{
+    const clear=()=>setDockTooltip(null);
+    window.addEventListener('resize',clear);
+    return()=>window.removeEventListener('resize',clear);
+  },[]);
   // Clique direito no desktop e toque prolongado em telas sensíveis ao toque.
   const favoritePress=useRef<{id:string;x:number;y:number;timer:number}|null>(null);
   const recentFavoritePress=useRef<{id:string;at:number}|null>(null);
@@ -313,11 +334,11 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
       {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
-    {<nav className="os-dock-wrap" aria-label="Dock de aplicativos" data-dock-sync={dockStatus}><div className="os-dock"><div className="os-dock-scroll">
-      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} draggable={dock.includes(id)} onDragStart={e=>{dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
+    {<nav ref={dockWrap} className="os-dock-wrap" aria-label="Dock de aplicativos" data-dock-sync={dockStatus} onMouseLeave={()=>setDockTooltip(null)}><div className="os-dock"><div className="os-dock-scroll" onScroll={()=>setDockTooltip(null)} onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY}}>
+      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} aria-label={app.name} {...dockTooltipEvents(app.name)} draggable={dock.includes(id)} onDragStart={e=>{setDockTooltip(null);dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<i aria-hidden="true" className={running(id)?'is-running':''}/></button>})}
       </div>{dockIds.length>0&&<span className="os-dock-separator"/>}
-      <button className="os-dock-item os-dock-launcher" title="Todos os aplicativos" onClick={()=>setLaunchpadOpen(v=>!v)}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span className="os-dock-tooltip">Aplicativos</span></button>
-    </div></nav>}
+      <button className="os-dock-item os-dock-launcher" aria-label="Todos os aplicativos" {...dockTooltipEvents("Aplicativos")} onClick={()=>{setDockTooltip(null);setLaunchpadOpen(v=>!v)}}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<i aria-hidden="true"/></button>
+    </div>{dockTooltip&&<span className="os-dock-floating-tooltip" role="tooltip" style={{left:dockTooltip.x}}>{dockTooltip.name}</span>}</nav>}
 
 
 

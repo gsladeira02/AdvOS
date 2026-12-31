@@ -1014,3 +1014,17 @@ html:has(.whatsapp-page),body:has(.whatsapp-page) {height:100%;overflow:hidden;t
 .whatsapp-image-viewer-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;color:#fff}
 .whatsapp-image-viewer-status{display:grid;justify-items:center;gap:14px;text-align:center;color:#fff}
 .whatsapp-image-viewer-status button{background:#fff;color:#172033;border-radius:12px;padding:10px 16px;font-weight:700}
+
+/* The scrolling dock and launcher share exactly the same icon baseline.
+   The tooltip is outside the scrolling container so it cannot be clipped. */
+.os-dock {align-items:center;overflow:visible}
+.os-dock-scroll {padding:0 7px;scrollbar-width:none}
+.os-dock-scroll::-webkit-scrollbar {display:none}
+.os-dock-item {height:54px;min-height:54px;justify-content:flex-start;gap:3px}
+.os-dock-item i {flex:none;visibility:hidden}
+.os-dock-item i.is-running {visibility:visible}
+.os-dock-item:focus-visible {outline:2px solid #64748b;outline-offset:3px;border-radius:14px}
+.os-dock-floating-tooltip {position:absolute;bottom:calc(100% + 9px);z-index:10;transform:translateX(-50%);padding:6px 10px;border:1px solid #ffffff30;border-radius:8px;background:#273143f5;color:#fff;box-shadow:0 4px 14px #0003;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap;pointer-events:none}
+.os-dock-floating-tooltip::after {content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#273143}
+@media(max-width:760px){.os-dock-item{height:47px;min-height:47px}}
+@media(hover:none){.os-dock-floating-tooltip{display:none}}

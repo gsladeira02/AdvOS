@@ -86,6 +86,7 @@ export function ExecutionReceiptDialog({record,name,receipts,today,onSaved,onClo
               <AppleDateField id={dateId} className="input" type="date" value={date} min="1900-01-01" max={today} onValueChange={value=>{setDate(value);setSuccess('');setError('');}} disabled={saving} required/>
             </label>
             {next&&next.remaining!=null&&<p className="text-sm">Saldo após este lançamento: <b>{formatReal(next.remaining)}</b>{next.excess>balance.excess&&<span className="block text-xs">O recebimento ultrapassa o valor da execução.</span>}</p>}
+            {next&&next.remaining===0&&balance.remaining!==0&&<p className="rounded-xl border p-3 text-xs">Ao finalizar a quitação, as cobranças anteriores do cliente serão arquivadas e substituídas por um único pagamento recebido por execução.</p>}
             {error&&<p className="text-sm text-red-700" role="alert">{error}</p>}
             {success&&<p className="text-sm text-emerald-700" role="status">{success}</p>}
             {rows.length>0&&<section>
