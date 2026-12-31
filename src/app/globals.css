@@ -1028,3 +1028,29 @@ html:has(.whatsapp-page),body:has(.whatsapp-page) {height:100%;overflow:hidden;t
 .os-dock-floating-tooltip::after {content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#273143}
 @media(max-width:760px){.os-dock-item{height:47px;min-height:47px}}
 @media(hover:none){.os-dock-floating-tooltip{display:none}}
+
+/* A maximized window keeps its full height. The edge sits above the iframe,
+   allowing the Dock to reappear without resizing or restoring that window. */
+.advos-os.dock-hidden.dock-revealed .os-dock-wrap {
+  display:block;bottom:0;padding-bottom:8px;
+  animation:os-dock-reveal .15s ease-out;
+}
+.os-dock-edge {
+  position:absolute;z-index:9001;left:0;right:0;bottom:0;width:100%;height:8px;
+  display:flex;align-items:flex-end;justify-content:center;padding:0 0 2px;
+  border:0;border-radius:0;background:transparent;cursor:default;touch-action:manipulation;
+}
+.os-dock-edge>span {
+  display:block;width:48px;height:3px;border-radius:999px;
+  background:rgba(100,116,139,.65);box-shadow:0 0 0 1px rgba(255,255,255,.4);
+  pointer-events:none;
+}
+.os-dock-edge:focus-visible>span {background:#2563eb;box-shadow:0 0 0 2px #fff}
+@keyframes os-dock-reveal {from{opacity:0;transform:translate(-50%,7px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(hover:none),(pointer:coarse) {
+  .os-dock-edge {left:50%;right:auto;transform:translateX(-50%);width:96px;height:max(22px,calc(env(safe-area-inset-bottom) + 14px));padding-bottom:max(5px,env(safe-area-inset-bottom));cursor:pointer}
+  .advos-os.dock-hidden.dock-revealed .os-dock-wrap {padding-bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px))}
+}
+@media(prefers-reduced-motion:reduce) {
+  .advos-os.dock-hidden.dock-revealed .os-dock-wrap {animation:none}
+}

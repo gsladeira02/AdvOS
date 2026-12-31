@@ -98,6 +98,33 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
   const zCounter=useRef(10);
   const dockDrag=useRef('');
   const [dockTooltip,setDockTooltip]=useState<{name:string;x:number}|null>(null);
+  const [dockRevealed,setDockRevealed]=useState(false);
+  const dockHidden=windows.some(w=>w.id===active&&w.maximized&&!w.minimized);
+  const dockHideTimer=useRef<number|null>(null);
+  const dockEdge=useRef<HTMLButtonElement|null>(null);
+  const edgePointerType=useRef('');
+  const cancelDockHide=useCallback(()=>{
+    if(dockHideTimer.current!==null){window.clearTimeout(dockHideTimer.current);dockHideTimer.current=null;}
+  },[]);
+  const hideRevealedDock=useCallback(()=>{
+    cancelDockHide();setDockRevealed(false);setDockTooltip(null);
+  },[cancelDockHide]);
+  const revealDock=useCallback(()=>{
+    cancelDockHide();setDockRevealed(true);
+  },[cancelDockHide]);
+  const scheduleDockHide=()=>{
+    cancelDockHide();
+    if(!dockHidden||dockDrag.current)return;
+    // Give the pointer time to travel from the bottom edge to the actual Dock.
+    dockHideTimer.current=window.setTimeout(()=>{
+      dockHideTimer.current=null;
+      const focus=document.activeElement;
+      if(focus?.matches(':focus-visible')&&(dockWrap.current?.contains(focus)||focus===dockEdge.current))return;
+      hideRevealedDock();
+    },450);
+  };
+  useEffect(()=>{hideRevealedDock();},[active,dockHidden,hideRevealedDock]);
+  useEffect(()=>()=>cancelDockHide(),[cancelDockHide]);
   const dockWrap=useRef<HTMLElement|null>(null);
   const showDockTooltip=(element:HTMLButtonElement,name:string)=>{
     const bounds=element.getBoundingClientRect(),wrap=dockWrap.current?.getBoundingClientRect();
@@ -287,20 +314,19 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
     const key=(e:KeyboardEvent)=>{
       if(e.altKey&&e.key==='Tab'){e.preventDefault();const open=windows.filter(w=>!w.minimized).sort((a,b)=>b.z-a.z);if(open.length){const i=open.findIndex(w=>w.id===active);focusApp(open[(i+1)%open.length].id)}}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='w'&&active){e.preventDefault();closeApp(active)}
-      if(e.key==='Escape'){setLaunchpadOpen(false);setNotificationsOpen(false);setUserMenuOpen(false)}
+      if(e.key==='Escape'){setLaunchpadOpen(false);setNotificationsOpen(false);setUserMenuOpen(false);hideRevealedDock()}
     };
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
-  },[windows,active,windowMode]);
+  },[windows,active,windowMode,hideRevealedDock]);
   const filteredApps=useMemo(()=>APPS.filter(a=>a.name.toLowerCase().includes(search.toLowerCase())),[search]);
 
   if(windowMode===null)return null;
   if(windowMode)return <>{children}</>;
   const dockIds=Array.from(new Set([...dock,...windows.map(w=>w.id)])).filter(id=>isAdmin||!ADMIN_APPS.includes(id));
   const running=(id:string)=>windows.some(w=>w.id===id);
-  const dockHidden=windows.some(w=>w.id===active&&w.maximized&&!w.minimized);
   const appIcon=(app:AppDef,size='md')=><span className={'os-app-icon '+(size==='sm'?'os-app-icon-sm':'')} style={{'--app-color':app.color} as React.CSSProperties}><app.icon size={size==='sm'?19:27} strokeWidth={1.8}/></span>;
 
-  return <div className={'advos-os wallpaper-'+wallpaper+(dockHidden?' dock-hidden':'')} style={wallpaperImage?{backgroundImage:`linear-gradient(rgba(15,23,42,.12),rgba(15,23,42,.12)),url("${wallpaperImage}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
+  return <div className={'advos-os wallpaper-'+wallpaper+(dockHidden?' dock-hidden'+(dockRevealed?' dock-revealed':''):'')} style={wallpaperImage?{backgroundImage:`linear-gradient(rgba(15,23,42,.12),rgba(15,23,42,.12)),url("${wallpaperImage}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined} onPointerMove={onPointerMove} onPointerUp={stopPointer} onPointerCancel={stopPointer}>
     <header className="os-menubar">
       <div className="os-menu-left">
         <button className="os-brand-mark" aria-label="Abrir área de trabalho" onClick={()=>{setActive('');setLaunchpadOpen(false)}}>A</button>
@@ -334,10 +360,24 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
       {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
-    {<nav ref={dockWrap} className="os-dock-wrap" aria-label="Dock de aplicativos" data-dock-sync={dockStatus} onMouseLeave={()=>setDockTooltip(null)}><div className="os-dock"><div className="os-dock-scroll" onScroll={()=>setDockTooltip(null)} onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY}}>
-      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} aria-label={app.name} {...dockTooltipEvents(app.name)} draggable={dock.includes(id)} onDragStart={e=>{setDockTooltip(null);dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<i aria-hidden="true" className={running(id)?'is-running':''}/></button>})}
+    {dockHidden&&<button ref={dockEdge} type="button" className="os-dock-edge" aria-label={dockRevealed?'Ocultar Dock':'Mostrar Dock'} aria-controls="advos-dock" aria-expanded={dockRevealed}
+      onPointerEnter={event=>{if(event.pointerType==='mouse')revealDock()}}
+      onPointerLeave={event=>{if(event.pointerType==='mouse')scheduleDockHide()}}
+      onPointerDown={event=>{edgePointerType.current=event.pointerType}}
+      onFocus={event=>{if(!edgePointerType.current&&event.currentTarget.matches(':focus-visible'))revealDock()}}
+      onBlur={event=>{if(!dockWrap.current?.contains(event.relatedTarget as Node))scheduleDockHide()}}
+      onClick={()=>{if(edgePointerType.current==='mouse')revealDock();else if(dockRevealed)hideRevealedDock();else revealDock();edgePointerType.current='';}}>
+      <span aria-hidden="true"/>
+    </button>}
+    {<nav ref={dockWrap} id="advos-dock" className="os-dock-wrap" aria-label="Dock de aplicativos" data-dock-sync={dockStatus}
+      onPointerEnter={event=>{if(event.pointerType==='mouse')cancelDockHide()}}
+      onPointerLeave={event=>{if(event.pointerType==='mouse')scheduleDockHide()}}
+      onFocus={cancelDockHide}
+      onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node)&&event.relatedTarget!==dockEdge.current)scheduleDockHide()}}
+      onMouseLeave={()=>setDockTooltip(null)}><div className="os-dock"><div className="os-dock-scroll" onScroll={()=>setDockTooltip(null)} onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY}}>
+      {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} aria-label={app.name} {...dockTooltipEvents(app.name)} draggable={dock.includes(id)} onDragStart={e=>{setDockTooltip(null);dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current="";if(dockHidden&&!dockWrap.current?.matches(':hover'))scheduleDockHide()}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(dockHidden)hideRevealedDock();if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<i aria-hidden="true" className={running(id)?'is-running':''}/></button>})}
       </div>{dockIds.length>0&&<span className="os-dock-separator"/>}
-      <button className="os-dock-item os-dock-launcher" aria-label="Todos os aplicativos" {...dockTooltipEvents("Aplicativos")} onClick={()=>{setDockTooltip(null);setLaunchpadOpen(v=>!v)}}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<i aria-hidden="true"/></button>
+      <button className="os-dock-item os-dock-launcher" aria-label="Todos os aplicativos" {...dockTooltipEvents("Aplicativos")} onClick={()=>{setDockTooltip(null);if(dockHidden)hideRevealedDock();setLaunchpadOpen(v=>!v)}}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<i aria-hidden="true"/></button>
     </div>{dockTooltip&&<span className="os-dock-floating-tooltip" role="tooltip" style={{left:dockTooltip.x}}>{dockTooltip.name}</span>}</nav>}
 
 
@@ -354,4 +394,5 @@ export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{c
     <footer className="os-statusline"><span><span className="os-status-dot"/> ADV-OS Desktop</span><span>{firmName}</span></footer>
   </div>;
 }
+
 
