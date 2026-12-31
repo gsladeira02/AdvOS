@@ -93,7 +93,7 @@ async function loadAllClients(admin: any, lawFirmId: string) {
 }
 
 async function samePaymentClient(admin: any, lawFirmId: string, group: InstallmentRow[]) {
-  const ids = [...new Set(group.map(row => row.contract_id).filter(Boolean))];
+  const ids = Array.from(new Set(group.map(row => row.contract_id).filter(Boolean)));
   if (!ids.length || group.some(row => !row.contract_id)) return false;
   const { data, error } = await admin.from('financial_contracts').select('id,client_id').eq('law_firm_id', lawFirmId).in('id', ids);
   if (error) throw error;

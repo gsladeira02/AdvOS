@@ -186,7 +186,7 @@ export function planAicImport(rows: AicRow[], existing: AicExisting[], options: 
   for (const row of rows) groups.set(row.fields.doc, [...(groups.get(row.fields.doc) || []), row]);
   const plans: AicPlan[] = [], issues: AicIssue[] = [];
   let ignored = 0, unmatched = 0, unchanged = 0;
-  for (const [doc, group] of groups) {
+  for (const [doc, group] of Array.from(groups.entries())) {
     const all = [...group].sort((a, b) => (b.fields.contract_signed_on || '').localeCompare(a.fields.contract_signed_on || '') || b.line - a.line);
     const first = all[0];
     if (all.some(r => !sameName(r.fields.name, first.fields.name))) {

@@ -16,7 +16,7 @@ export function strongGroups<T extends { id: string }>(rows: T[], keysFor: (row:
     const root = find(row.id);
     (groups.get(root) || (groups.set(root, []), groups.get(root)!)).push(row);
   }
-  return [...groups.values()].filter(group => group.length > 1);
+  return Array.from(groups.values()).filter(group => group.length > 1);
 }
 const str = (v: unknown) => String(v ?? '').trim();
 const digits = (v: unknown) => str(v).replace(/\D/g, '');
