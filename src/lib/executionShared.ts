@@ -75,6 +75,16 @@ export function executionReceiptBalance(totalCents:number|string|null,receivedCe
     remaining:validTotal==null?null:Math.max(0,validTotal-receivedCents),
     excess:validTotal==null?0:Math.max(0,receivedCents-validTotal)};
 }
+// Mutually exclusive workflow statuses: receipts take precedence without
+// implicitly changing the independent, manually confirmed protocol checkbox.
+export type ExecutionHistoryStage = 'generated' | 'protocolled' | 'partial' | 'received';
+export function executionHistoryStage(row:Pick<ExecutionRecord,'last_total_cents'|'protocolled_at'>,receivedCents:number):ExecutionHistoryStage {
+  if(receivedCents>0){
+    const balance=executionReceiptBalance(row.last_total_cents,receivedCents);
+    return balance.remaining===0?'received':'partial';
+  }
+  return row.protocolled_at?'protocolled':'generated';
+}
 export type ExecutionHistorySortKey = 'client' | 'comarca' | 'generated' | 'total' | 'received' | 'remaining' | 'protocol';
 export type ExecutionHistorySortDir = 'asc' | 'desc';
 export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionHistorySortKey, direction: ExecutionHistorySortDir, nameFor: (row: ExecutionRecord) => string = row=>row.client_name, receivedFor: (row:ExecutionRecord)=>number = ()=>0) {

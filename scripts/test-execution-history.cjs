@@ -87,3 +87,17 @@ test('received and outstanding balances can be sorted numerically, unknown balan
   assert.deepEqual(sort('remaining','asc'),['b','a','c']);
   assert.deepEqual(sort('remaining','desc'),['a','b','c']);
 });
+
+const {executionHistoryStage}=load('src/lib/executionShared.ts');
+test('history status reflects successful receipt stages and preserves manual protocol independently',()=>{
+  const generated={last_total_cents:400000,protocolled_at:null};
+  const protocolled={...generated,protocolled_at:'2026-12-31T12:00:00-03:00'};
+  assert.equal(executionHistoryStage(generated,0),'generated');
+  assert.equal(executionHistoryStage(protocolled,0),'protocolled');
+  assert.equal(executionHistoryStage(generated,100000),'partial');
+  assert.equal(executionHistoryStage(protocolled,100000),'partial');
+  assert.equal(executionHistoryStage(protocolled,400000),'received');
+  assert.equal(executionHistoryStage(generated,450000),'received');
+  assert.equal(executionHistoryStage({last_total_cents:null,protocolled_at:null},100000),'partial');
+  assert.equal(executionHistoryStage({last_total_cents:0,protocolled_at:null},0),'generated');
+});

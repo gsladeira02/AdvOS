@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { unzipSync, zipSync } from 'fflate';
 import { DollarSign, RotateCw } from 'lucide-react';
 import { ExecutionReceiptDialog } from '@/components/ExecutionReceiptDialog';
-import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
+import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, executionHistoryStage, type ExecutionHistoryStage, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
 const normalizeName=(value:string)=>value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
 function displayDate(value:string|null) {
@@ -33,7 +33,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   const [recent,setRecent]=useState<string[]>([]);
   const [regenerating,setRegenerating]=useState<string[]>([]);
   const [historySearch,setHistorySearch]=useState('');
-  const [statusFilter,setStatusFilter]=useState<'all'|'pending'|'protocolled'>('all');
+  const [statusFilter,setStatusFilter]=useState<'all'|ExecutionHistoryStage>('all');
   const [historySortKey,setHistorySortKey]=useState<ExecutionHistorySortKey>('generated');
   const [historySortDir,setHistorySortDir]=useState<ExecutionHistorySortDir>('desc');
   const [historyMessage,setHistoryMessage]=useState('');
@@ -90,7 +90,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     const nameFor=(row:ExecutionRecord)=>recordNames.get(row.client_id||'')||row.client_name;
     return sortExecutionHistory(records.filter(row=>
       (!historySearch||normalizeName(nameFor(row)).includes(normalizeName(historySearch)))
-      && (statusFilter==='all'||(statusFilter==='protocolled')===!!row.protocolled_at)
+      && (statusFilter==='all'||executionHistoryStage(row,receivedByRecord.get(row.id)||0)===statusFilter)
     ),historySortKey,historySortDir,nameFor,row=>receivedByRecord.get(row.id)||0);
   },[records,recordNames,historySearch,statusFilter,historySortKey,historySortDir,receivedByRecord]);
   function toggleHistorySort(key:ExecutionHistorySortKey) {
@@ -255,8 +255,9 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
         </div>}
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_200px]">
           <label className="block text-sm font-semibold">Buscar<input type="search" className="input mt-1 w-full" value={historySearch} onChange={e=>setHistorySearch(e.target.value)} placeholder="Nome do cliente"/></label>
-          <label className="block text-sm font-semibold">Protocolo<select className="input mt-1 w-full" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'all'|'pending'|'protocolled')}>
-            <option value="all">Todos</option><option value="pending">A protocolar</option><option value="protocolled">Protocoladas</option>
+          <label className="block text-sm font-semibold">Situação<select className="input mt-1 w-full" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'all'|ExecutionHistoryStage)}>
+            <option value="all">Todas</option><option value="generated">Geradas</option><option value="protocolled">Protocoladas</option>
+            <option value="partial">Recebidas parciais</option><option value="received">Recebidas</option>
           </select></label>
         </div>
         {historyMessage&&<p className="mt-3 text-sm" role="status">{historyMessage}</p>}
