@@ -81,15 +81,23 @@ function personName(name: string) {
 function sameName(a: unknown, b: unknown) {
   return norm(a) === norm(b);
 }
-function location(raw: string, address: string): { city?: string; state?: string } {
+function location(raw: string, address: string): { city?: string; state?: string; conflict?: boolean } {
   const parts = raw.match(/^(.+?)\s*[/–-]\s*([a-z]{2})$/i);
-  if (parts && validUF.has(parts[2].toUpperCase()) && !/[\d<>]/.test(parts[1])) {
-    return { city: personName(parts[1].trim()), state: parts[2].toUpperCase() };
-  }
+  const local = parts && validUF.has(parts[2].toUpperCase()) && !/[\d<>]/.test(parts[1])
+    ? { city: personName(parts[1].trim()), state: parts[2].toUpperCase() } : undefined;
   const postalFree = address.replace(/(?:,?\s*(?:cep\s*[:n.°º]*\s*)?)\d{2}\.?\d{3}-?\d{3}\s*$/i, '');
   const m = postalFree.match(/(?:^|,)\s*([^,\d<>/]+?)\s*[/–-]\s*([a-z]{2})\s*$/i);
-  if (m && validUF.has(m[2].toUpperCase())) return { city: personName(m[1].trim()), state: m[2].toUpperCase() };
-  return {};
+  const residential = m && validUF.has(m[2].toUpperCase())
+    ? { city: personName(m[1].trim()), state: m[2].toUpperCase() } : undefined;
+  if (local && residential) {
+    // Local can be the location of signature rather than the client's domicile.
+    // A bairro followed by the same city is compatible, but competing cities
+    // cannot be used to auto-fill the court district.
+    if (local.state === residential.state && (norm(residential.city) === norm(local.city)
+      || norm(residential.city).endsWith(norm(local.city)))) return local;
+    return { conflict: true };
+  }
+  return local || residential || {};
 }
 const aliases = {
   name: ['NomeAutor1', 'Nome'], doc: ['CPFAutor1', 'CPF'],
@@ -150,8 +158,10 @@ export function parseAicRows(matrix: unknown[][], date1904 = false, compiled = f
     const place = get('city') && validUF.has(explicitUF)
       ? { city: personName(get('city')), state: explicitUF } : location(get('local'), address);
     if (place.city && place.state) { put('city', place.city, 120); put('state', place.state, 2); }
+    else if ('conflict' in place && place.conflict) issues.push({ line, message: 'Local do contrato e endereço divergem; cidade/UF preservadas para revisão.' });
     else if (get('local') || address) issues.push({ line, message: 'Cidade/UF não identificada com segurança.' });
-    const cepMatch = address.match(/\b(\d{2}\.?\d{3}-?\d{3})\b/);
+    const cepMatch = address.match(/\bcep\s*[:n.°º]*\s*(\d{2}\.?\d{3}-?\d{3})\b/i)
+      || address.match(/\b(\d{2}\.?\d{3}-\d{3})\b/) || address.match(/\b(\d{8})\s*$/);
     const cep = digits(get('postal_code') || cepMatch?.[1]);
     if (cep.length === 8) fields.postal_code = cep;
     if (get('phone')) {

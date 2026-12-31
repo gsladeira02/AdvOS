@@ -43,6 +43,12 @@ test('does not create historical clients unless requested or mix contracts with 
   const plan=planAicImport(p.rows,[{id:'old',name:'Cliente de Teste',doc:'52998224725',contract_signed_on:'2025-01-01'}],{createMissing:false,overwrite:false});
   assert.equal(plan.plans[0].fields.contract_total_amount,undefined);
 });
+test('does not assume the signing location is the domicile when address conflicts',()=>{
+  const conflict=[...row]; conflict[6]='Rua de Teste, nº 1, Vitória/ES, CEP 29000-000';
+  const p=parseAicRows([header,conflict]);
+  assert.equal(p.rows[0].fields.city,undefined); assert.equal(p.rows[0].fields.state,undefined);
+  assert.match(p.issues[0].message,/divergem/);
+});
 test('repeated CPF chooses the latest matching contract and never creates duplicate clients',()=>{
   const older=[...row];older[10]='15/01/2025';older[11]=1000;
   const p=parseAicRows([header,older,row]);
