@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { unzipSync, zipSync } from 'fflate';
-import { RotateCw } from 'lucide-react';
+import { DollarSign, RotateCw } from 'lucide-react';
 import { ExecutionReceiptDialog } from '@/components/ExecutionReceiptDialog';
 import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
@@ -298,7 +298,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
                     </label>
                   </td>
                   <td><div className="flex items-center gap-2">
-                    <button type="button" className="btn btn-secondary whitespace-nowrap text-xs" onClick={()=>setReceiptRecordId(row.id)}>Receber</button>
+                    <button type="button" className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50" aria-label={'Receber valor: '+name} title="Receber valor" onClick={()=>setReceiptRecordId(row.id)}><DollarSign size={19} strokeWidth={2.5} aria-hidden="true"/></button>
                     <button type="button" className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed" disabled={!canRegenerate||busy}
                       aria-label={'Gerar novamente: '+name}
                       title={canRegenerate?'Gerar novamente com os dados atuais':eligible?'Complete o cadastro para gerar':'Sem parcelas vencidas disponíveis'}
