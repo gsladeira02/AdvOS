@@ -72,3 +72,25 @@ test('duplicate payments retain confirmation and reject conflicting identities, 
   assert.equal(paymentGroupIsSafe([rows[0],{...rows[1],external_id:'different'}]),false);
   assert.equal(paymentGroupIsSafe([rows[0],{...rows[1],status:'cancelado'}]),false);
 });
+
+test('AIC replacement updates valid populated fields, fills blanks, preserves absent values',()=>{
+  const missing=[...row];
+  missing[2]=''; missing[8]=''; // No profession/email in spreadsheet, must preserve existing.
+  const p=parseAicRows([header,missing]);
+  const existing={id:'old',name:'Cliente de Teste',doc:'52998224725',civil_status:'Casado',profession:'Motorista',email:'keep@example.invalid',contract_signed_on:'2025-01-01',contract_total_amount:1500,contract_installment_count:null};
+  const result=planAicImport(p.rows,[existing],{createMissing:false,overwrite:true});
+  const f=result.plans[0].fields;
+  assert.equal(f.civil_status,'Solteiro');
+  assert.equal(f.contract_signed_on,'2026-12-15');
+  assert.equal(f.contract_total_amount,2500);
+  assert.equal(f.contract_installment_count,3);
+  assert.equal(f.profession,undefined); assert.equal(f.email,undefined);
+});
+test('AIC middleware accepts actual workbook-sized requests without loosening other endpoints',()=>{
+  const {AIC_MAX_FILE_BYTES,AIC_MAX_REQUEST_BYTES,maxMutationBodyBytes}=load('src/lib/importLimits.ts');
+  assert.equal(AIC_MAX_FILE_BYTES,4*1024*1024);
+  assert.equal(maxMutationBodyBytes('/api/aic/import'),AIC_MAX_REQUEST_BYTES);
+  assert.ok(maxMutationBodyBytes('/api/aic/import')>2757842+1024);
+  assert.equal(maxMutationBodyBytes('/api/asaas/import'),12*1024*1024);
+  assert.equal(maxMutationBodyBytes('/api/executions/history'),2*1024*1024);
+});

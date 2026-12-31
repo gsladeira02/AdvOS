@@ -42,7 +42,13 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
         window.location.assign(response.url);
         return;
       }
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) {
+      if (!response.ok) {
+        if (response.status === 413) throw new Error('O arquivo excede o limite permitido. Para AIC, selecione uma planilha de até 4 MB.');
+        if (response.status === 403) throw new Error('Operação não autorizada. Atualize a página e tente novamente.');
+        if (response.status === 401) throw new Error('Sessão indisponível. Entre novamente e tente importar.');
+        throw new Error('A operação retornou erro (HTTP ' + response.status + '). Confira o histórico antes de tentar novamente.');
+      }
+      if (!response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) {
         throw new Error('Não foi possível acompanhar a operação. Confira o histórico antes de tentar novamente.');
       }
       const reader = response.body.getReader();
@@ -87,8 +93,7 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
           <label className="block"><span className="label">{source === 'aic' ? 'Planilha AIC (Dados Contrato)' : source === 'auto' ? 'Arquivo de importação' : 'Arquivo do Asaas'}</span><input key={source} type="file" name="file" accept={source === 'aic' ? '.xlsx,.xls' : '.csv,.xlsx,.xls'} required className="input mt-1" /></label>
           {source === 'aic' ? <>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="create_missing_clients" value="true" />Criar clientes inexistentes</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="overwrite_existing_clients" value="true" />Substituir dados cadastrais já preenchidos</label>
-            <p className="text-xs opacity-75">Preenche dados cadastrais e contratuais. Cobranças e pagamentos são preservados.</p>
+            <p className="text-xs opacity-75">Atualiza dados cadastrais e contratuais existentes e preenche os vazios. Cobranças e pagamentos são preservados.</p>
           </> : <>
             <div className="grid gap-3 md:grid-cols-2">
               <label><span className="label">Tipo de importação</span><select className="input mt-1" name="import_type" defaultValue="auto"><option value="auto">Clientes e cobranças</option><option value="clients">Somente clientes</option><option value="payments">Somente cobranças</option></select></label>

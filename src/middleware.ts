@@ -1,17 +1,11 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
+import { maxMutationBodyBytes } from './lib/importLimits';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function isWebhook(pathname: string) {
   return pathname.startsWith('/api/webhooks/');
-}
-
-function maxBodyBytes(pathname: string) {
-  if (pathname === '/api/client-files/upload') return 251 * 1024 * 1024;
-  if (pathname === '/api/whatsapp/send-media') return 18 * 1024 * 1024;
-  if (pathname === '/api/asaas/import') return 12 * 1024 * 1024;
-  return 2 * 1024 * 1024;
 }
 
 function firstHeaderValue(value: string | null) {
@@ -97,7 +91,7 @@ export async function middleware(request: NextRequest) {
 
   if (!isWebhook(pathname) && MUTATING.has(request.method)) {
     const declaredLength = Number(request.headers.get('content-length') || '0');
-    if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes(pathname)) {
+    if (Number.isFinite(declaredLength) && declaredLength > maxMutationBodyBytes(pathname)) {
       response = NextResponse.json({ error: 'Requisição muito grande.' }, { status: 413 });
       response.headers.set('Content-Security-Policy', policy);
       return response;
@@ -140,3 +134,4 @@ export const config = {
     '/((?!_next/static|_next/image|favicon.ico|icons/|manifest.json|sw.js|offline.html).*)',
   ],
 };
+

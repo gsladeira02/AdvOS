@@ -7,8 +7,8 @@ import { createAdminSupabase } from '@/lib/supabase/admin';
 import type { ReportAsaasProgress } from '@/lib/asaasProgress';
 import { assertContentLength, publicErrorMessage } from '@/lib/security';
 import { parseAicRows, planAicImport, type AicExisting } from '@/lib/aicImport';
+import { AIC_MAX_FILE_BYTES, AIC_MAX_REQUEST_BYTES } from '@/lib/importLimits';
 
-const MAX_SIZE = 4 * 1024 * 1024;
 const MAX_ROWS = 20000;
 
 function redirect(req: Request, params: Record<string, string | number>) {
@@ -64,9 +64,9 @@ export async function importAic(req: Request, { profile, session }: Pick<Awaited
   };
   try {
     report({ stage: 'Recebendo planilha AIC' });
-    assertContentLength(req, MAX_SIZE + 64 * 1024);
+    assertContentLength(req, AIC_MAX_REQUEST_BYTES);
     const form = supplied?.form || await req.formData(), file = form.get('file');
-    if (!(file instanceof File) || !/\.(?:xlsx|xls)$/i.test(file.name) || !file.size || file.size > MAX_SIZE)
+    if (!(file instanceof File) || !/\.(?:xlsx|xls)$/i.test(file.name) || !file.size || file.size > AIC_MAX_FILE_BYTES)
       return redirect(req, { erro: 'Envie uma planilha AIC XLSX ou XLS de até 4 MB.' });
     report({ stage: 'Lendo planilha AIC' });
     const buffer = supplied?.buffer || Buffer.from(await file.arrayBuffer());
@@ -88,7 +88,9 @@ export async function importAic(req: Request, { profile, session }: Pick<Awaited
     const existing = await loadClients(db, lawFirm);
     const plan = planAicImport(parsed.rows, existing, {
       createMissing: !supplied?.existingOnly && form.get('create_missing_clients') === 'true',
-      overwrite: !supplied?.existingOnly && form.get('overwrite_existing_clients') === 'true',
+      // All AIC imports refresh existing fields with valid source values.
+      // Empty/invalid spreadsheet cells are never included in the update plan.
+      overwrite: true,
     });
     ignored = parsed.ignored + plan.ignored;
     issues.push(...[...parsed.issues, ...plan.issues].map(issue => `Linha ${issue.line}: ${issue.message}`));
