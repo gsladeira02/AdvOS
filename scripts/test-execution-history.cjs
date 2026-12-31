@@ -125,3 +125,22 @@ test('dashboard receipts use selected dates, outstanding reflects all payments b
   assert.deepEqual(executionDashboardTotals(rows,receipts,'2026-12-01','2026-12-31'),{received:110000,receiptsCount:2,remaining:50000,outstandingCount:1,unknownCount:1});
   assert.deepEqual(executionDashboardTotals(rows,receipts,null,'2026-12-31'),{received:130000,receiptsCount:3,remaining:50000,outstandingCount:1,unknownCount:1});
 });
+
+
+const {parseExecutionComarca,executionComarcaKey,executionComarcaOptions,matchesExecutionComarca}=load('src/lib/executionShared.ts');
+test('alternate comarcas accept a city and a Brazilian UF and normalize the input',()=>{
+  assert.equal(parseExecutionComarca('  Vila Velha / es '),'Vila Velha/ES');
+  assert.equal(parseExecutionComarca('São João del-Rei/MG'),'São João del-Rei/MG');
+  assert.equal(parseExecutionComarca("Olho d'Água/PB"),"Olho d'Água/PB");
+  for(const invalid of [null,123,'','Vitória','Vitória/XX','<x>/ES','Vitória\n/ES','3/ES','a'.repeat(121)+'/ES'])
+    assert.equal(parseExecutionComarca(invalid),null,String(invalid));
+});
+test('comarca filters match case, accents and spacing and keep unidentified values separate',()=>{
+  const options=executionComarcaOptions(['Vitória/ES','VITORIA / es','Cariacica/ES',null,' ']);
+  assert.deepEqual(options,['Cariacica/ES','Vitória/ES']);
+  assert.equal(matchesExecutionComarca('VITORIA/ES',executionComarcaKey('Vitória/ES')),true);
+  assert.equal(matchesExecutionComarca('Cariacica/ES',executionComarcaKey('Vitória/ES')),false);
+  assert.equal(matchesExecutionComarca(null,''),true);
+  assert.equal(matchesExecutionComarca('Vitória/ES',''),false);
+  assert.equal(matchesExecutionComarca(null,'all'),true);
+});

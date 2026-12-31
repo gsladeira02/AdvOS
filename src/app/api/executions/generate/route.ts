@@ -3,7 +3,7 @@ import { zipSync } from 'fflate';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import {
-  missingExecutionFields, isOverdueCollectible, isOutstandingCollectible, extractClientComarca, todayInBrazil,
+  missingExecutionFields, isOverdueCollectible, isOutstandingCollectible, extractClientComarca, parseExecutionComarca, todayInBrazil,
   type ExecutionClient, type ExecutionInstallment,
 } from '@/lib/executionShared';
 import { renderExecution } from '@/lib/executionDocuments';
@@ -35,13 +35,15 @@ export async function POST(req:Request) {
       additionalFineCents<0||additionalFineCents>1000000000) {
       return NextResponse.json({error:'Multa contratual inválida.'},{status:400});
     }
-    const selected = form.selections.map((item:unknown)=>{
-      const value=item as Record<string,unknown>;
-      if(!value || typeof value!=='object')throw Error('Seleção inválida.');
-      const id=String(value.clientId||'');
-      if(!uuidPattern.test(id))throw Error('Cliente inválido.');
-      return {id};
-    });
+    const selected:{id:string;comarca:string|null}[]=[];
+    for(const item of form.selections){
+      if(!item||typeof item!=='object'||typeof item.clientId!=='string'||!uuidPattern.test(item.clientId))
+        return NextResponse.json({error:'Cliente inválido.'},{status:400});
+      const comarca=item.comarca===undefined||item.comarca===null?null:parseExecutionComarca(item.comarca);
+      if(item.comarca!==undefined&&item.comarca!==null&&!comarca)
+        return NextResponse.json({error:'Comarca inválida. Informe Cidade/UF.'},{status:400});
+      selected.push({id:item.clientId,comarca});
+    }
     const ids=selected.map(x=>x.id);
     if(new Set(ids).size!==ids.length) return NextResponse.json({error:'Clientes repetidos na seleção.'},{status:400});
 
@@ -99,7 +101,7 @@ export async function POST(req:Request) {
       const root=basename.toLowerCase();
       if(used.has(root))basename+=' - '+item.id.slice(0,8);
       used.add(root);
-      const comarca=extractClientComarca(client.address,client.city,client.state);
+      const comarca=item.comarca||extractClientComarca(client.address,client.city,client.state);
       if(!comarca)return NextResponse.json({error:'Cidade/UF não identificada no endereço de '+client.name},{status:400});
       const rendered=await renderExecution({
         client,installments:remaining,comarca,today,additionalFineCents,
@@ -130,4 +132,5 @@ export async function POST(req:Request) {
     return NextResponse.json({error:'Falha ao gerar os arquivos. Revise os dados e tente novamente.'},{status:500});
   }
 }
+
 

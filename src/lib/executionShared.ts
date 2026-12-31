@@ -263,3 +263,30 @@ export function extractClientComarca(address: string | null, city?: string | nul
   return fallback?fallback[1].trim()+'/'+fallback[2]:null;
 }
 
+
+// A comarca override only changes the court heading, never the client's address.
+const BRAZILIAN_UFS=new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
+export function parseExecutionComarca(value:unknown):string|null {
+  if(typeof value!=='string'||value.length>120||/[\x00-\x1f\x7f]/.test(value))return null;
+  const match=value.trim().normalize('NFC').match(/^([\p{L}\p{M} .’'\-]{2,100})\s*\/\s*([a-z]{2})$/iu);
+  if(!match)return null;
+  const city=match[1].trim().replace(/ +/g,' ');
+  const uf=match[2].toUpperCase();
+  if(!/\p{L}/u.test(city)||city.length<2||!BRAZILIAN_UFS.has(uf))return null;
+  return city+'/'+uf;
+}
+export function executionComarcaKey(value:string|null|undefined):string {
+  return (value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
+    .replace(/\s*\/\s*/g,'/').replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+}
+export function executionComarcaOptions(values:(string|null|undefined)[]):string[] {
+  const options=new Map<string,string>();
+  for(const value of values){
+    const key=executionComarcaKey(value);
+    if(value&&key&&!options.has(key))options.set(key,value.trim());
+  }
+  return Array.from(options.values()).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+}
+export function matchesExecutionComarca(value:string|null|undefined, filter:string):boolean {
+  return filter==='all'||executionComarcaKey(value)===filter;
+}

@@ -6,7 +6,7 @@ import { unzipSync, zipSync } from 'fflate';
 import { DollarSign, RotateCw } from 'lucide-react';
 import { ExecutionReceiptDialog } from '@/components/ExecutionReceiptDialog';
 import { ExecutionDashboard } from '@/components/ExecutionDashboard';
-import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, executionHistoryStage, type ExecutionHistoryStage, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
+import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, parseExecutionComarca, executionComarcaKey, executionComarcaOptions, matchesExecutionComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, executionHistoryStage, type ExecutionHistoryStage, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
 const normalizeName=(value:string)=>value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
 function displayDate(value:string|null) {
@@ -34,6 +34,8 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   const [recent,setRecent]=useState<string[]>([]);
   const [regenerating,setRegenerating]=useState<string[]>([]);
   const [historySearch,setHistorySearch]=useState('');
+  const [historyComarca,setHistoryComarca]=useState('all');
+  const [historySelected,setHistorySelected]=useState<string[]>([]);
   const [statusFilter,setStatusFilter]=useState<'all'|ExecutionHistoryStage>('all');
   const [historySortKey,setHistorySortKey]=useState<ExecutionHistorySortKey>('generated');
   const [historySortDir,setHistorySortDir]=useState<ExecutionHistorySortDir>('desc');
@@ -50,6 +52,9 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   },[history]);
   const [selected,setSelected] = useState<string[]>([]);
   const [search,setSearch] = useState('');
+  const [pendingComarca,setPendingComarca]=useState('all');
+  const [comarcaMode,setComarcaMode]=useState<'default'|'recorded'|'custom'>('default');
+  const [customComarca,setCustomComarca]=useState('');
   const [globalFine,setGlobalFine] = useState('1200.00');
   const [confirmed,setConfirmed] = useState(false);
   const [accelerationConfirmed,setAccelerationConfirmed] = useState(false);
@@ -66,7 +71,29 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   const workingClients=useMemo(()=>[...clients.filter(c=>regenerating.includes(c.id)),...pendingClients.filter(c=>!regenerating.includes(c.id))],[clients,pendingClients,regenerating]);
   const readyClients=useMemo(()=>workingClients.filter(c=>missingExecutionFields(c).length===0),[workingClients]);
   const normalizedSearch=normalizeName(search);
-  const visibleClients=useMemo(()=>!normalizedSearch?workingClients:workingClients.filter(c=>normalizeName(c.name).includes(normalizedSearch)),[workingClients,normalizedSearch]);
+  const comarcaByClient=useMemo(()=>new Map(clients.map(c=>[c.id,extractClientComarca(c.address,c.city,c.state)])),[clients]);
+  const recordedComarca=useMemo(()=>new Map(records.filter(r=>r.client_id).map(r=>[r.client_id!,r.comarca])),[records]);
+  const workingComarca=(id:string)=>regenerating.includes(id)?recordedComarca.get(id)||comarcaByClient.get(id):comarcaByClient.get(id);
+  const pendingComarcas=executionComarcaOptions(workingClients.map(c=>workingComarca(c.id)));
+  const historyComarcas=executionComarcaOptions(records.map(r=>r.comarca));
+  const allComarcas=executionComarcaOptions([...comarcaByClient.values(),...historyComarcas]);
+  const visibleClients=workingClients.filter(c=>(!normalizedSearch||normalizeName(c.name).includes(normalizedSearch))
+    && matchesExecutionComarca(workingComarca(c.id),pendingComarca));
+  const validCustomComarca=parseExecutionComarca(customComarca);
+  const comarcaIsValid=comarcaMode!=='custom'||!!validCustomComarca;
+  function generationComarcaOverride(id:string){
+    if(comarcaMode==='custom')return validCustomComarca;
+    if(comarcaMode==='recorded'&&regenerating.includes(id))return parseExecutionComarca(recordedComarca.get(id));
+    return null;
+  }
+  function comarcaFilter(label:string, value:string, setValue:(v:string)=>void, options:string[], hasUnknown:boolean){
+    return <label className="block text-sm font-semibold">{label}<select className="input mt-1 w-full" value={value} disabled={busy} onChange={e=>setValue(e.target.value)}>
+      <option value="all">Todas as comarcas</option>
+      {options.map(c=><option key={executionComarcaKey(c)} value={executionComarcaKey(c)}>{c}</option>)}
+      {(hasUnknown||value==='')&&<option value="">Não informada</option>}
+      {value!=='all'&&value!==''&&!options.some(c=>executionComarcaKey(c)===value)&&<option value={value}>Comarca sem resultados</option>}
+    </select></label>;
+  }
   const manualOptions=useMemo(()=>{
     const known=new Set([...records.map(r=>r.client_id),...recent]);
     const query=normalizeName(manualSearch);
@@ -92,8 +119,13 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     return sortExecutionHistory(records.filter(row=>
       (!historySearch||normalizeName(nameFor(row)).includes(normalizeName(historySearch)))
       && (statusFilter==='all'||executionHistoryStage(row,receivedByRecord.get(row.id)||0)===statusFilter)
+      && matchesExecutionComarca(row.comarca,historyComarca)
     ),historySortKey,historySortDir,nameFor,row=>receivedByRecord.get(row.id)||0);
-  },[records,recordNames,historySearch,statusFilter,historySortKey,historySortDir,receivedByRecord]);
+  },[records,recordNames,historySearch,statusFilter,historyComarca,historySortKey,historySortDir,receivedByRecord]);
+  const regenerableIds=useMemo(()=>new Set(clients.filter(c=>missingExecutionFields(c).length===0).map(c=>c.id)),[clients]);
+  const selectedHistoryIds=historySelected.filter(id=>regenerableIds.has(id)&&records.some(r=>r.client_id===id));
+  const visibleRegenerableIds=visibleHistory.flatMap(row=>row.client_id&&regenerableIds.has(row.client_id)?[row.client_id]:[]);
+  const allHistoryVisibleSelected=visibleRegenerableIds.length>0&&visibleRegenerableIds.every(id=>selectedHistoryIds.includes(id));
   function toggleHistorySort(key:ExecutionHistorySortKey) {
     if(historySortKey===key){setHistorySortDir(dir=>dir==='asc'?'desc':'asc');return;}
     setHistorySortKey(key);
@@ -129,10 +161,12 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     setSelected(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);
   };
 
-  function regenerate(id:string) {
-    const client=clients.find(c=>c.id===id);
-    if(!client||missingExecutionFields(client).length)return;
-    setRegenerating([id]);setSelected([id]);setSearch('');setConfirmed(false);setAccelerationConfirmed(false);setMessage('');setView('pending');
+  function regenerate(ids:string[]) {
+    const validIds=Array.from(new Set(ids.filter(id=>regenerableIds.has(id)&&records.some(r=>r.client_id===id))));
+    if(!validIds.length)return;
+    setRegenerating(validIds);setSelected(validIds);setSearch('');setPendingComarca('all');
+    setComarcaMode('recorded');setCustomComarca('');setHistorySelected([]);
+    setConfirmed(false);setAccelerationConfirmed(false);setMessage('');setView('pending');
   }
 
   async function saveProtocol(row:ExecutionRecord, checked:boolean) {
@@ -176,10 +210,11 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     if (!confirmed) return setMessage('Confira os encargos e confirme as condições contratuais.');
     if (hasFuture && !accelerationConfirmed) return setMessage('Confirme a existência de fundamento contratual para cobrar parcelas futuras.');
     if (!fineIsValid) return setMessage('Informe um valor válido de multa contratual (de R$ 0,00 a R$ 10.000.000,00).');
+    if (!comarcaIsValid) return setMessage('Informe uma comarca válida no formato Cidade/UF.');
     const combined:Record<string,Uint8Array>={};
     let completed=0;
     try {
-      const selections=selectedClients.map(c=>({clientId:c.id}));
+      const selections=selectedClients.map(c=>({clientId:c.id,comarca:generationComarcaOverride(c.id)}));
       setBusy(true);setProgress(0);setProgressLabel('Preparando os documentos…');
       const batches=Array.from({length:Math.ceil(selections.length/10)},(_,i)=>selections.slice(i*10,(i+1)*10));
       for(let index=0;index<batches.length;index++){
@@ -210,7 +245,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
       saveZip(combined,'Execucoes Judiciais - '+today+'.zip');
       setProgress(100);setProgressLabel('Concluído');
       setMessage('Documentos gerados e registrados no histórico. Revise os arquivos antes do protocolo.');
-      setConfirmed(false);setAccelerationConfirmed(false);
+      setConfirmed(false);setAccelerationConfirmed(false);setComarcaMode('default');setCustomComarca('');
     }catch(err:any){
       if(completed>0){try{saveZip(combined,'Execucoes Judiciais - '+today+' - parcial.zip');}catch{}}
       setMessage((completed>0?completed+' execução(ões) concluídas; ZIP parcial preparado. ':'')+String(err?.message||err));setProgressLabel('');
@@ -255,17 +290,26 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
             </button>
           </div>
         </div>}
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_200px]">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <label className="block text-sm font-semibold">Buscar<input type="search" className="input mt-1 w-full" value={historySearch} onChange={e=>setHistorySearch(e.target.value)} placeholder="Nome do cliente"/></label>
           <label className="block text-sm font-semibold">Situação<select className="input mt-1 w-full" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'all'|ExecutionHistoryStage)}>
             <option value="all">Todas</option><option value="generated">Geradas</option><option value="protocolled">Protocoladas</option>
             <option value="partial">Recebidas parciais</option><option value="received">Recebidas</option>
           </select></label>
+          {comarcaFilter('Comarca',historyComarca,setHistoryComarca,historyComarcas,records.some(r=>!executionComarcaKey(r.comarca)))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-secondary text-xs" disabled={busy||!visibleRegenerableIds.length}
+            onClick={()=>setHistorySelected(ids=>allHistoryVisibleSelected?ids.filter(id=>!visibleRegenerableIds.includes(id)):Array.from(new Set([...ids,...visibleRegenerableIds])))}>{allHistoryVisibleSelected?'Desmarcar resultados':'Selecionar resultados'}</button>
+          <button type="button" className="btn btn-primary" disabled={busy||!selectedHistoryIds.length}
+            onClick={()=>regenerate(selectedHistoryIds)}>Gerar novamente ({selectedHistoryIds.length})</button>
+          {!!selectedHistoryIds.length&&<button type="button" className="btn btn-secondary text-xs" onClick={()=>setHistorySelected([])}>Limpar seleção</button>}
         </div>
         {historyMessage&&<p className="mt-3 text-sm" role="status">{historyMessage}</p>}
         <div className="table-responsive mt-4">
-          <table className="table min-w-[990px]">
-            <thead><tr>{historyHeader("Cliente","client")}{historyHeader("Comarca","comarca")}{historyHeader("Última geração","generated")}{historyHeader("Valor da execução","total")}{historyHeader("Recebido","received")}{historyHeader("Falta receber","remaining")}{historyHeader("Protocolado","protocol")}<th>Ações</th></tr></thead>
+          <table className="table min-w-[1030px]">
+            <thead><tr><th><input type="checkbox" aria-label="Selecionar execuções dos resultados" className="h-4 w-4" checked={allHistoryVisibleSelected} disabled={busy||!visibleRegenerableIds.length}
+              onChange={()=>setHistorySelected(ids=>allHistoryVisibleSelected?ids.filter(id=>!visibleRegenerableIds.includes(id)):Array.from(new Set([...ids,...visibleRegenerableIds])))}/></th>{historyHeader("Cliente","client")}{historyHeader("Comarca","comarca")}{historyHeader("Última geração","generated")}{historyHeader("Valor da execução","total")}{historyHeader("Recebido","received")}{historyHeader("Falta receber","remaining")}{historyHeader("Protocolado","protocol")}<th>Ações</th></tr></thead>
             <tbody>
               {visibleHistory.map(row=>{
                 const name=recordNames.get(row.client_id||'')||row.client_name;
@@ -273,6 +317,8 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
                 const balance=executionReceiptBalance(row.last_total_cents,receivedByRecord.get(row.id)||0);
                 const canRegenerate=!!eligible&&missingExecutionFields(eligible).length===0;
                 return <tr key={row.id}>
+                  <td><input type="checkbox" className="h-4 w-4" aria-label={'Selecionar execução: '+name} disabled={!canRegenerate||busy} checked={!!row.client_id&&selectedHistoryIds.includes(row.client_id)}
+                    onChange={()=>{const id=row.client_id;if(id)setHistorySelected(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);}}/></td>
                   <td className="font-semibold">{row.client_id&&recordNames.has(row.client_id)?<Link href={'/app/clientes/'+row.client_id} className="hover:underline">{name}</Link>:name}</td>
                   <td>{row.comarca||'—'}</td>
                   <td>{row.last_generated_at?displayDate(row.last_generated_at):<span className="text-xs text-slate-500">Anterior (data não registrada)</span>}</td>
@@ -291,11 +337,11 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
                     <button type="button" className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed" disabled={!canRegenerate||busy}
                       aria-label={'Gerar novamente: '+name}
                       title={canRegenerate?'Gerar novamente com os dados atuais':eligible?'Complete o cadastro para gerar':'Sem parcelas vencidas disponíveis'}
-                      onClick={()=>row.client_id&&regenerate(row.client_id)}><RotateCw size={19} strokeWidth={2.5} aria-hidden="true"/></button>
+                      onClick={()=>row.client_id&&regenerate([row.client_id])}><RotateCw size={19} strokeWidth={2.5} aria-hidden="true"/></button>
                   </div></td>
                 </tr>;
               })}
-              {!visibleHistory.length&&<tr><td colSpan={8} className="text-slate-500">{records.length?'Nenhuma execução encontrada.':'Nenhuma execução registrada.'}</td></tr>}
+              {!visibleHistory.length&&<tr><td colSpan={9} className="text-slate-500">{records.length?'Nenhuma execução encontrada.':'Nenhuma execução registrada.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -304,7 +350,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     {regenerating.length>0&&<section className="card flex flex-wrap items-center justify-between gap-3 p-4">
       <b>Nova geração: {clients.filter(c=>regenerating.includes(c.id)).map(c=>c.name).join(', ')}</b>
       <button className="btn btn-secondary text-xs" type="button" disabled={busy}
-        onClick={()=>{setSelected(ids=>ids.filter(id=>!regenerating.includes(id)));setRegenerating([]);}}>Cancelar nova geração</button>
+        onClick={()=>{setSelected(ids=>ids.filter(id=>!regenerating.includes(id)));setRegenerating([]);setComarcaMode('default');setCustomComarca('');}}>Cancelar nova geração</button>
     </section>}
     <section className="card p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -317,7 +363,23 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     <section className="card p-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="text-right"><b>{selectedClients.length} cliente(s) selecionado(s)</b><p className="text-xs text-slate-500">Principal total ainda em aberto: {formatReal(principalTotal)}</p></div>
+        {!!selectedClients.length&&<button type="button" className="btn btn-secondary text-xs" disabled={busy} onClick={()=>setSelected([])}>Limpar seleção</button>}
       </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <label className="block text-sm font-semibold">Comarca para geração
+          <select className="input mt-1 w-full" value={comarcaMode} disabled={busy} onChange={e=>{setComarcaMode(e.target.value as typeof comarcaMode);setConfirmed(false);}}>
+            <option value="default">Padrão do endereço de cada cliente</option>
+            {(regenerating.length>0||comarcaMode==='recorded')&&<option value="recorded">Comarca da última geração (quando disponível)</option>}
+            <option value="custom">Outra comarca para os selecionados</option>
+          </select>
+        </label>
+        {comarcaMode==='custom'&&<label className="block text-sm font-semibold">Nova comarca (Cidade/UF)
+          <input className="input mt-1 w-full" list="execution-comarca-options" value={customComarca} disabled={busy} onChange={e=>{setCustomComarca(e.target.value);setConfirmed(false);}} maxLength={120} placeholder="Ex.: Vitória/ES" aria-invalid={!!customComarca&&!validCustomComarca}/>
+          <datalist id="execution-comarca-options">{allComarcas.map(c=><option key={executionComarcaKey(c)} value={c}/>)}</datalist>
+          {!!customComarca&&!validCustomComarca&&<span className="mt-1 block text-xs text-red-600">Informe Cidade/UF válida.</span>}
+        </label>}
+      </div>
+      {regenerating.some(id=>records.some(r=>r.client_id===id&&r.protocolled_at))&&<p className="mt-2 text-xs text-amber-700">A nova geração não altera o protocolo já registrado.</p>}
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         <label className="block max-w-sm text-sm font-semibold">
           Multa contratual adicional por cliente (R$)
@@ -330,7 +392,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
           <p>Multas dos {selectedClients.length} cliente(s): <b>{fineIsValid?formatReal(selectedFineTotal):'—'}</b></p>
         </div>
       </div>
-      <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={!visibleReadyClients.length}
+      <button type="button" className="btn btn-secondary mt-4 text-xs" disabled={busy||!visibleReadyClients.length}
         onClick={()=>setSelected(current=>allVisibleReadySelected?current.filter(id=>!visibleReadyClients.some(c=>c.id===id)):Array.from(new Set([...current,...visibleReadyClients.map(c=>c.id)])))}>
         {allVisibleReadySelected?'Desmarcar resultados':'Selecionar resultados prontos'}
       </button>
@@ -342,12 +404,16 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
       Complete os cadastros pendentes para gerar as execuções.
     </section>}
     {workingClients.length>0 && <section className="card p-4">
-      <label className="block text-sm font-semibold" htmlFor="execution-client-search">Buscar cliente</label>
-      <input id="execution-client-search" className="input mt-2 w-full" type="search" value={search}
-        onChange={e=>setSearch(e.target.value)} placeholder="Digite o nome do cliente..." autoComplete="off" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-semibold" htmlFor="execution-client-search">Buscar cliente
+          <input id="execution-client-search" className="input mt-1 w-full" type="search" value={search}
+            onChange={e=>setSearch(e.target.value)} placeholder="Digite o nome do cliente..." autoComplete="off" />
+        </label>
+        {comarcaFilter('Comarca',pendingComarca,setPendingComarca,pendingComarcas,workingClients.some(c=>!executionComarcaKey(workingComarca(c.id))))}
+      </div>
       <p className="mt-2 text-xs text-slate-500">{visibleClients.length} de {workingClients.length} cliente(s) · {visibleReadyClients.length} pronto(s) para seleção</p>
     </section>}
-    {workingClients.length>0 && visibleClients.length===0 && <section className="card p-5 text-sm text-slate-600">Nenhum cliente encontrado para “{search}”.</section>}
+    {workingClients.length>0 && visibleClients.length===0 && <section className="card p-5 text-sm text-slate-600">Nenhum cliente encontrado com os filtros selecionados.</section>}
     <div className="space-y-3">
       {visibleClients.map(client=>{
         const rows=rowsByClient.get(client.id)||[];
@@ -358,7 +424,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
         return <section className="card p-4" key={client.id}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 font-black">
-              <input type="checkbox" className="h-4 w-4" disabled={missing.length>0} checked={selected.includes(client.id)} onChange={()=>toggle(client.id)} />
+              <input type="checkbox" className="h-4 w-4" disabled={busy||missing.length>0} checked={selected.includes(client.id)} onChange={()=>toggle(client.id)} />
               {client.name}
             </label>
             <Link className="text-xs text-emerald-700 underline" href={'/app/clientes/'+client.id}>Ver ficha</Link>
@@ -366,7 +432,9 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
           {missing.length>0 && <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
             Cadastro pendente para gerar a execução: <b>{missing.join(', ')}</b>. <Link href={'/app/clientes/'+client.id} className="font-bold underline">Corrigir cadastro</Link>.
           </p>}
-          <p className="mt-1 text-xs text-slate-500">Comarca: {extractClientComarca(client.address,client.city,client.state)||'A informar'}</p>
+          <p className="mt-1 text-xs text-slate-500">Comarca padrão: {comarcaByClient.get(client.id)||'A informar'}</p>
+          {regenerating.includes(client.id)&&<p className="mt-1 text-xs text-slate-500">Última comarca: {recordedComarca.get(client.id)||'A informar'}</p>}
+          {selected.includes(client.id)&&<p className="mt-1 text-sm font-semibold">Comarca de geração: {comarcaMode==='custom'&&!validCustomComarca?'A informar':generationComarcaOverride(client.id)||comarcaByClient.get(client.id)||'A informar'}</p>}
           <p className="mt-2 text-sm text-slate-600">{overdue.length} parcela(s) vencida(s) + {future.length} a vencer = {rows.length} parcela(s) restantes cobradas integralmente</p>
           <p className="mt-1 text-xs text-slate-500">Principal: {formatReal(calculated.principalCents)} · juros vencidos: {formatReal(calculated.interestCents)} · acréscimo fixo 10%: {formatReal(calculated.surchargeCents)}</p>
           <p className="mt-1 text-sm font-black">Montante devedor: {formatReal(calculated.amountDueCents)}</p>
@@ -388,7 +456,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
         checked={accelerationConfirmed} onChange={e=>setAccelerationConfirmed(e.target.checked)}/>
         <span>Confirmei, nos contratos selecionados, o fundamento de vencimento antecipado que autoriza cobrar também as parcelas ainda não vencidas.</span>
       </label>}
-      <button type="button" className="btn btn-primary" disabled={busy||!fineIsValid||!confirmed||(hasFuture&&!accelerationConfirmed)||selectedClients.length===0} onClick={()=>void download()}>
+      <button type="button" className="btn btn-primary" disabled={busy||!comarcaIsValid||!fineIsValid||!confirmed||(hasFuture&&!accelerationConfirmed)||selectedClients.length===0} onClick={()=>void download()}>
         {busy?'Gerando arquivos...':'Baixar um ZIP com DOCX e PDF de todos os selecionados'}
       </button>
       {busy && <div className="space-y-2" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs font-semibold text-slate-600"><span>{progressLabel}</span><span>{progress}%</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{width:progress+'%'}}/></div></div>}
@@ -398,4 +466,5 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
     {receiptRecord&&<ExecutionReceiptDialog key={receiptRecord.id} record={receiptRecord} name={recordNames.get(receiptRecord.client_id||'')||receiptRecord.client_name} receipts={receiptGroups.get(receiptRecord.id)||[]} today={today} onSaved={receiptSaved} onClose={()=>{setReceiptRecordId(null);router.refresh();}}/>}
   </div>;
 }
+
 
