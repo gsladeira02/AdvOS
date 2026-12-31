@@ -18,7 +18,7 @@ export default async function ExecucoesPage() {
 
   if (c.error || f.error || p.error) {
     return <div>
-      <PageHeader title="Execuções Judiciais" subtitle="Geração em lote de DOCX e PDF a partir de contratos e parcelas vencidas." />
+      <PageHeader title="Execuções Judiciais" />
       <section className="card p-5 text-red-700">Não foi possível carregar os dados financeiros. Nenhum documento foi gerado.</section>
     </div>;
   }

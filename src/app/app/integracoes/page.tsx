@@ -73,7 +73,7 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
 
   return (
     <div>
-      <PageHeader title="Integrações" subtitle="Conecte assinatura digital, cobrança e WhatsApp oficial sem expor as chaves na interface." />
+      <PageHeader title="Integrações" />
 
       {asaasMsg && <section className={`card mb-6 border p-4 text-sm font-bold ${asaasMsg.cls}`}>{asaasMsg.text}</section>}
       {whatsappMsg && <section className={`card mb-6 border p-4 text-sm font-bold ${whatsappMsg.cls}`}>{whatsappMsg.text}</section>}
@@ -82,9 +82,9 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
         <section className="card p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="label">Assinatura digital</p>
+              
               <h2 className="mt-2 text-xl font-black">Assinatura eletrônica AdvOS</h2>
-              <p className="mt-2 text-sm text-slate-600">Fluxo nativo do AdvOS: cliente visualiza o documento, confirma identidade e assina; depois Daniel Costa Ladeira assina internamente, sem token público e sem assinatura manual.</p>
+              
             </div>
             <span className="badge badge-ok shrink-0">ativa</span>
           </div>
@@ -97,9 +97,9 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
         <section className="card p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="label">Cobranças</p>
+              
               <h2 className="mt-2 text-xl font-black">Asaas</h2>
-              <p className="mt-2 text-sm text-slate-600">Gere cobranças de honorários, parcelas, Pix e boleto a partir da pasta do cliente ou do financeiro.</p>
+              
             </div>
             <span className={`badge shrink-0 ${asaasStatus.cls}`}>{asaasStatus.label}</span>
           </div>
@@ -169,9 +169,9 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
         <section className="card p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="label">Atendimento</p>
+              
               <h2 className="mt-2 text-xl font-black">WhatsApp API</h2>
-              <p className="mt-2 text-sm text-slate-600">Conecte a Cloud API oficial para enviar mensagens pelo AdvOS e receber respostas no sistema.</p>
+              
             </div>
             <span className={`badge shrink-0 ${whatsappStatus.cls}`}>{whatsappStatus.label}</span>
           </div>
@@ -198,7 +198,7 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
             <div>
               <label className="label">Access Token permanente</label>
               <input name="api_token" type="password" className="input mt-1" placeholder={whatsapp?.token_last4 ? `Token salvo terminando em ${whatsapp.token_last4}` : 'Cole o token permanente da Meta'} />
-              <p className="mt-2 text-xs text-slate-500">Deixe vazio para manter o token atual. Use token com permissão whatsapp_business_messaging.</p>
+              <p className="mt-2 text-xs text-slate-500">Vazio mantém o token atual; exige whatsapp_business_messaging.</p>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
@@ -226,7 +226,7 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
             <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-3">
               <p className="text-xs font-black text-slate-950">Nome e foto do número</p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                O nome de exibição e a foto do número são alterados no WhatsApp Manager da Meta, em Números de telefone → Perfil. O AdvOS salva estes campos apenas como referência interna para não confundir o atendimento.
+                Referência interna. Altere nome e foto no WhatsApp Manager → Perfil.
               </p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <input name="profile_display_name" className="input" defaultValue={whatsappRaw.profile_display_name || ''} placeholder="Nome desejado, ex: Ladeira Advogados" />
@@ -247,7 +247,7 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
             <div>
               <label className="label">Webhook na Meta</label>
               <input className="input mt-1 bg-slate-50" readOnly value={`${appUrl}/api/webhooks/whatsapp`} />
-              <p className="mt-2 text-xs text-slate-500">Use esta URL no Meta Developers e assine o campo messages. Em produção, configure também WHATSAPP_APP_SECRET na Vercel para validar X-Hub-Signature-256.</p>
+              <p className="mt-2 text-xs text-slate-500">Meta Developers: assine messages. Configure WHATSAPP_APP_SECRET na Vercel.</p>
             </div>
 
             {whatsapp?.notes && <p className="break-safe rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-3 text-xs text-slate-600"><b>Último retorno:</b> {whatsapp.notes}</p>}
@@ -268,22 +268,22 @@ export default async function Integracoes({ searchParams }: { searchParams?: Pro
         <section className="card p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="label">Inteligência artificial local</p>
+              
               <h2 className="mt-2 text-xl font-black">Transcrição de áudios no navegador</h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">A transcrição agora é gratuita e acontece diretamente no computador, usando Whisper no navegador. Nenhuma OpenAI API Key ou Groq API Key é necessária.</p>
+              
             </div>
             <span className="badge badge-ok shrink-0">gratuita</span>
           </div>
 
           <div className="mt-4 space-y-3">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
-              <b>Como funciona:</b> na primeira transcrição, o navegador baixa o modelo Whisper Base multilíngue. Depois, o modelo fica em cache no navegador e é reutilizado nas próximas mensagens.
+              <b>Primeiro uso:</b> download do modelo Whisper.
             </div>
             <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-3 text-xs leading-relaxed text-slate-600">
-              <b>Privacidade:</b> o áudio é processado localmente no computador. O AdvOS salva somente o texto final da transcrição no histórico da mensagem.
+              <b>Privacidade:</b> áudio processado localmente; apenas o texto é salvo.
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-              <b>PWA:</b> a opção de transcrever fica propositalmente oculta no aplicativo instalado/mobile. A transcrição está disponível somente ao abrir o AdvOS em um navegador desktop.
+              <b>Disponibilidade:</b> navegador desktop.
             </div>
           </div>
         </section>

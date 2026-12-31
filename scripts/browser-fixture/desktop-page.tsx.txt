@@ -1,2 +1,5 @@
 import { AppShellClient } from '@/components/AppShellClient';
-export default function Page(){return <AppShellClient userName="Teste" firmName="Escritório teste" isAdmin>{null}</AppShellClient>}
+export default async function Page({searchParams}:{searchParams:Promise<{profile?:string}>}){
+  const query=await searchParams;
+  return <AppShellClient key={query.profile||'fixture-user'} profileId={query.profile||'fixture-user'} userName="Teste" firmName="Escritório teste" isAdmin>{null}</AppShellClient>;
+}

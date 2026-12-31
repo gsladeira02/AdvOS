@@ -323,7 +323,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
     <section className="card mb-5 overflow-hidden">
       <div className="border-b border-[#eee8df] p-3.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Cobranças</h2><p className="hidden text-[10px] font-medium text-slate-500 md:block">Status, vencimento, valor e cobrança em uma linha.</p></div>
+          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Cobranças</h2></div>
           <div className="shrink-0 text-right"><p className="text-[10px] font-black text-slate-500">{filteredInstallments.length} cobrança(s)</p><p className="text-[11px] font-black text-slate-900">{money(filteredTotal)}</p></div>
         </div>
 

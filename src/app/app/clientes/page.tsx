@@ -45,14 +45,14 @@ export default async function Clientes({ searchParams }: { searchParams?: Promis
   </form>;
 
   return <div>
-    <PageHeader title="Clientes" subtitle="Base central de clientes, serviços, contatos e documentos."/>
+    <PageHeader title="Clientes"/>
     {query?.salvo && <section className="compact-alert mb-3 border-green-200 bg-green-50 text-green-800">Cliente salvo com sucesso.</section>}
     {query?.erro === 'data_assinatura' && <section className="compact-alert mb-3 border-red-200 bg-red-50 text-red-800">A data de assinatura informada é inválida.</section>}
     {query?.erro && query.erro !== 'data_assinatura' && <section className="compact-alert mb-3 border-red-200 bg-red-50 text-red-800">Não foi possível salvar o cliente. Revise os dados e tente novamente.</section>}
     {servicesRes.error && <section className="compact-alert mb-3 border-red-200 bg-red-50 text-red-800">Não foi possível carregar os serviços.</section>}
     {clientsRes.error && <section className="compact-alert mb-3 border-red-200 bg-red-50 text-red-800">Não foi possível carregar os clientes.</section>}
 
-    <ResponsiveFormSection title="Novo cliente" description="Cadastro completo; no PWA este formulário fica recolhido.">{form}</ResponsiveFormSection>
+    <ResponsiveFormSection title="Novo cliente">{form}</ResponsiveFormSection>
     <ClientsSpreadsheet clients={clients} services={services} />
   </div>;
 }

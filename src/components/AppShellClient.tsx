@@ -8,10 +8,12 @@ import {
   Home, LayoutDashboard, Maximize2, MessageCircle, Minus, Plug, Scale, Search,
   Settings, ShieldCheck, UploadCloud, UserRound, Users, Volume2, VolumeX, Wallet, X,
 } from 'lucide-react';
-import { fitBounds, resizeBounds, restoreDock, moveFavorite, brasiliaClock } from '@/lib/desktopState';
+import { fitBounds, resizeBounds, moveFavorite, brasiliaClock } from '@/lib/desktopState';
 import { addNotice, isDesktopNotice, NOTICE_EVENT, type DesktopNotice } from '@/lib/desktopNotifications';
 import { useWhatsappIncomingSound } from '@/components/useWhatsappIncomingSound';
 import { LogoutButton } from '@/components/LogoutButton';
+import { ADMIN_DOCK_APPS } from '@/lib/dockPreferences';
+import { useDockPreferences } from '@/components/useDockPreferences';
 
 type AppDef = { id:string; name:string; href:string; icon:any; color:string; category:string };
 type WindowState = { id:string; href?:string; x:number; y:number; width:number; height:number; minimized:boolean; maximized:boolean; z:number };
@@ -40,9 +42,7 @@ const APPS:AppDef[] = [
   {id:'seguranca',name:'Segurança',href:'/app/seguranca',icon:ShieldCheck,color:'#477d9e',category:'Sistema'},
   {id:'auditoria',name:'Auditoria',href:'/app/auditoria',icon:Activity,color:'#64748b',category:'Sistema'},
 ];
-const ADMIN_APPS=['asaas','integracoes','usuarios','seguranca','auditoria'];
-const DEFAULT_DOCK=APPS.slice(0,18).map(app=>app.id);
-const ALL_APP_IDS=APPS.map(app=>app.id);
+const ADMIN_APPS=ADMIN_DOCK_APPS;
 const appForPath=(path:string)=>[...APPS].sort((a,b)=>b.href.length-a.href.length).find(a=>path===a.href||path.startsWith(a.href+'/'));
 const viewport=()=>({width:window.innerWidth,height:window.innerHeight});
 
@@ -89,7 +89,7 @@ async function savePersistentWallpaper(value:string){
   try{if(value)localStorage.setItem('advos-wallpaper-image',value);else localStorage.removeItem('advos-wallpaper-image');}catch{}
 }
 
-export function AppShellClient({children,userName,firmName,isAdmin}:{children:React.ReactNode;userName:string;firmName:string;isAdmin:boolean}) {
+export function AppShellClient({children,userName,firmName,isAdmin,profileId}:{children:React.ReactNode;userName:string;firmName:string;isAdmin:boolean;profileId:string}) {
   const pathname=usePathname();
   const [windowMode,setWindowMode]=useState<boolean|null>(null);
   const whatsappSound=useWhatsappIncomingSound(windowMode===false);
@@ -105,7 +105,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   const [toast,setToast]=useState<DesktopNotice|null>(null);
   const [unseen,setUnseen]=useState(0);
   const frames=useRef(new Map<string,HTMLIFrameElement>());
-  const [dock,setDock]=useState(DEFAULT_DOCK);
+  const {dock,changeDock,status:dockStatus,retry:retryDock}=useDockPreferences(profileId,isAdmin,windowMode===false);
   const [favoritesReady,setFavoritesReady]=useState(false);
   const [mobile,setMobile]=useState(false);
   const [clock,setClock]=useState('');
@@ -148,8 +148,6 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     let cancelled=false;
     const restorePreferences=async()=>{
       try{
-        const saved=localStorage.getItem('advos-dock');
-        if(saved)setDock(restoreDock(JSON.parse(saved),ALL_APP_IDS,DEFAULT_DOCK));
         const bg=localStorage.getItem('advos-wallpaper');
         if(bg)setWallpaper(bg);
         const bgImage=await readPersistentWallpaper();
@@ -160,10 +158,6 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     void restorePreferences();
     return()=>{cancelled=true;mq.removeEventListener?.('change',update);window.clearInterval(timer)};
   },[]);
-  useEffect(()=>{
-    if(!favoritesReady||windowMode!==false)return;
-    try{localStorage.setItem('advos-dock',JSON.stringify(dock));}catch{}
-  },[dock,favoritesReady,windowMode]);
   useEffect(()=>{
     if(!favoritesReady||windowMode!==false)return;
     try{localStorage.setItem('advos-wallpaper',wallpaper);}catch{}
@@ -197,8 +191,8 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
   };
   const focusApp=useCallback((id:string)=>{const z=++zCounter.current;setActive(id);setWindows(current=>current.map(w=>w.id===id?{...w,minimized:false,z}:w))},[]);
   const toggleMaximize=(id:string)=>setWindows(current=>current.map(w=>w.id===id?{...w,maximized:!w.maximized}:w));
-  const toggleFavorite=(id:string)=>setDock(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
-  const moveDock=(id:string,target:string)=>setDock(current=>moveFavorite(current,id,target));
+  const toggleFavorite=(id:string)=>changeDock(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+  const moveDock=(id:string,target:string)=>changeDock(current=>moveFavorite(current,id,target));
   const cancelFavoritePress=()=>{if(favoritePress.current){window.clearTimeout(favoritePress.current.timer);favoritePress.current=null;}};
   const wasLongPress=(id:string)=>recentFavoritePress.current?.id===id&&Date.now()-recentFavoritePress.current.at<900;
   const favoriteEvents=(id:string)=>({
@@ -304,7 +298,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     </header>
 
     {mobile&&<main className="os-mobile-home">
-      <div className="os-mobile-greeting"><span>ADV-OS</span><small>{firmName}</small><h1>Bom trabalho.</h1><p>{clock}</p></div>
+      <div className="os-mobile-greeting"><small>{firmName}</small></div>
       <div className="os-mobile-grid">{APPS.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><button key={app.id} className="os-mobile-app" {...favoriteEvents(app.id)} onClick={()=>{if(!wasLongPress(app.id))openApp(app.id)}}>{appIcon(app)}<span>{app.name}</span></button>)}</div>
     </main>}
 
@@ -319,7 +313,7 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
       {!w.maximized&&!mobile&&['n','s','e','w','ne','nw','se','sw'].map(edge=><div key={edge} role="separator" aria-label="Redimensionar janela" className={'os-resize-edge os-resize-'+edge} onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resize.current={id:w.id,x:w.x,y:w.y,w:w.width,h:w.height,startX:e.clientX,startY:e.clientY,edge};focusApp(w.id)}}/>)} 
     </section>})}
 
-    {<nav className="os-dock-wrap" aria-label="Dock de aplicativos"><div className="os-dock"><div className="os-dock-scroll">
+    {<nav className="os-dock-wrap" aria-label="Dock de aplicativos" data-dock-sync={dockStatus}><div className="os-dock"><div className="os-dock-scroll">
       {dockIds.map(id=>{const app=APPS.find(a=>a.id===id);if(!app)return null;return <button key={id} className={'os-dock-item '+(active===id&&!windows.find(w=>w.id===id)?.minimized?'is-active':'')} title={app.name} draggable={dock.includes(id)} onDragStart={e=>{dockDrag.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move"}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move"}} onDrop={e=>{e.preventDefault();moveDock(dockDrag.current,id);dockDrag.current=""}} onDragEnd={()=>{dockDrag.current=""}} {...favoriteEvents(id)} onClick={()=>{if(!wasLongPress(id)){if(running(id)&&active===id)minimizeApp(id);else openApp(id)}}}>{appIcon(app,'sm')}{id==='whatsapp'&&whatsappUnread>0&&<span className="os-dock-badge" aria-label={`${whatsappUnread} mensagens não lidas`}>{whatsappUnread>99?'99+':whatsappUnread}</span>}<span className="os-dock-tooltip">{app.name}</span>{running(id)&&<i/>}</button>})}
       </div>{dockIds.length>0&&<span className="os-dock-separator"/>}
       <button className="os-dock-item os-dock-launcher" title="Todos os aplicativos" onClick={()=>setLaunchpadOpen(v=>!v)}>{appIcon({id:'all',name:'Todos',href:'',icon:Grip,color:'#64748b',category:''},'sm')}<span className="os-dock-tooltip">Aplicativos</span></button>
@@ -330,11 +324,12 @@ export function AppShellClient({children,userName,firmName,isAdmin}:{children:Re
     {launchpadOpen&&<div className="os-launchpad-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setLaunchpadOpen(false)}}><section className="os-launchpad"><div className="os-launchpad-head"><h2>Aplicativos</h2><button onClick={()=>setLaunchpadOpen(false)} aria-label="Fechar"><X size={18}/></button></div><label className="os-app-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar aplicativos..."/></label><div className="os-launchpad-grid">{filteredApps.filter(a=>isAdmin||!ADMIN_APPS.includes(a.id)).map(app=><button key={app.id} className="os-app-tile" aria-label={app.name} aria-description={dock.includes(app.id)?'No Dock. Clique direito ou toque prolongado para remover.':'Clique direito ou toque prolongado para adicionar ao Dock.'} {...favoriteEvents(app.id)} onClick={()=>{if(!wasLongPress(app.id))openApp(app.id)}}>{appIcon(app)}<span>{app.name}</span></button>)}</div></section></div>}
 
 
-    {!toast&&!notificationsOpen&&whatsappSound.enabled&&(whatsappSound.status==='blocked'||whatsappSound.status==='error')&&<button type="button" className="os-toast" data-whatsapp-sound-control onClick={whatsappSound.test}><VolumeX size={16}/><span>Som do WhatsApp indisponível. Clique para testar.</span></button>}
+    {!toast&&dockStatus==='error'&&<button type="button" className="os-toast" onClick={retryDock}><Bell size={16}/><span>Dock não sincronizado. Tentar novamente.</span></button>}
+    {!toast&&dockStatus!=='error'&&!notificationsOpen&&whatsappSound.enabled&&(whatsappSound.status==='blocked'||whatsappSound.status==='error')&&<button type="button" className="os-toast" data-whatsapp-sound-control onClick={whatsappSound.test}><VolumeX size={16}/><span>Som do WhatsApp indisponível. Clique para testar.</span></button>}
     {toast&&<div className={'os-toast '+toast.kind} role={toast.kind==='error'?'alert':'status'}><Bell size={16}/><span>{toast.text}</span><button aria-label="Dispensar" onClick={()=>setToast(null)}><X size={15}/></button></div>}
     {notificationsOpen&&<div className="os-popover os-notifications"><div className="os-popover-head"><b>Notificações</b><button aria-label="Fechar notificações" onClick={()=>setNotificationsOpen(false)}><X size={15}/></button></div><button type="button" className="os-notice-row" data-whatsapp-sound-control aria-pressed={whatsappSound.enabled} onClick={whatsappSound.toggle} title={whatsappSound.enabled?'Silenciar som do WhatsApp':'Ativar som do WhatsApp'}><span className="flex items-center gap-2">{whatsappSound.enabled?<Volume2 size={15}/>:<VolumeX size={15}/>} Som do WhatsApp</span><small>{whatsappSound.enabled?(whatsappSound.connectionError?'Reconectando':whatsappSound.status==='blocked'?'Toque bloqueado':whatsappSound.status==='error'?'Verifique o áudio':'Ativo'):'Silenciado'}</small></button><button type="button" className="os-notice-row" data-whatsapp-sound-control onClick={whatsappSound.test}><span className="flex items-center gap-2"><Volume2 size={15}/> Testar som</span></button>{whatsappUnread>0&&<button className="os-notice-row" onClick={()=>{openApp('whatsapp');setNotificationsOpen(false)}}>{whatsappUnread} mensagens não lidas no WhatsApp</button>}{notices.map(n=><div key={n.id} className={'os-notice-row '+n.kind}>{n.text}<small>{brasiliaClock(new Date(n.at))}</small></div>)}{!notices.length&&!whatsappUnread&&<div className="os-empty-notifications"><Bell size={22}/><span>Nenhuma notificação</span></div>}{notices.length>0&&<button className="os-clear-notices" onClick={()=>{setNotices([]);setUnseen(0)}}>Limpar</button>}</div>}
 
-    {userMenuOpen&&<div className="os-popover os-user-menu"><b>{userName}</b><span>{firmName}</span><button onClick={()=>{setUserMenuOpen(false);openApp('configuracoes')}}><Settings size={14}/> Configurações</button><div className="os-wallpaper-picker"><small>Papel de parede</small><div><button onClick={()=>{setWallpaper('aurora');setWallpaperImage('')}} aria-label="Aurora" className={wallpaper==='aurora'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('midnight');setWallpaperImage('')}} aria-label="Noturno" className={wallpaper==='midnight'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('sand');setWallpaperImage('')}} aria-label="Areia" className={wallpaper==='sand'&&!wallpaperImage?'selected':''}/></div><label className="os-wallpaper-upload"><span>Escolher imagem…</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('Escolha uma imagem de até 5 MB.');e.currentTarget.value='';return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result==='string'){const image=new Image();image.onload=()=>{const scale=Math.min(1,1920/image.naturalWidth,1200/image.naturalHeight);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const context=canvas.getContext('2d');if(!context){alert('Não foi possível processar a imagem.');return;}context.drawImage(image,0,0,canvas.width,canvas.height);setWallpaperImage(canvas.toDataURL('image/jpeg',.82));setWallpaper('custom')};image.onerror=()=>alert('Não foi possível carregar a imagem selecionada.');image.src=reader.result}};reader.readAsDataURL(file);e.currentTarget.value=''}}/></label></div><LogoutButton/></div>}
+    {userMenuOpen&&<div className="os-popover os-user-menu"><b>{userName}</b><span>{firmName}</span>{dockStatus==='error'&&<button onClick={retryDock}>Dock não sincronizado · Tentar novamente</button>}<button onClick={()=>{setUserMenuOpen(false);openApp('configuracoes')}}><Settings size={14}/> Configurações</button><div className="os-wallpaper-picker"><small>Papel de parede</small><div><button onClick={()=>{setWallpaper('aurora');setWallpaperImage('')}} aria-label="Aurora" className={wallpaper==='aurora'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('midnight');setWallpaperImage('')}} aria-label="Noturno" className={wallpaper==='midnight'&&!wallpaperImage?'selected':''}/><button onClick={()=>{setWallpaper('sand');setWallpaperImage('')}} aria-label="Areia" className={wallpaper==='sand'&&!wallpaperImage?'selected':''}/></div><label className="os-wallpaper-upload"><span>Escolher imagem…</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('Escolha uma imagem de até 5 MB.');e.currentTarget.value='';return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result==='string'){const image=new Image();image.onload=()=>{const scale=Math.min(1,1920/image.naturalWidth,1200/image.naturalHeight);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const context=canvas.getContext('2d');if(!context){alert('Não foi possível processar a imagem.');return;}context.drawImage(image,0,0,canvas.width,canvas.height);setWallpaperImage(canvas.toDataURL('image/jpeg',.82));setWallpaper('custom')};image.onerror=()=>alert('Não foi possível carregar a imagem selecionada.');image.src=reader.result}};reader.readAsDataURL(file);e.currentTarget.value=''}}/></label></div><LogoutButton/></div>}
     <footer className="os-statusline"><span><span className="os-status-dot"/> ADV-OS Desktop</span><span>{firmName}</span></footer>
   </div>;
 }

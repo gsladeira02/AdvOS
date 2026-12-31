@@ -229,7 +229,7 @@ export function MessageTemplatesManager({ initialTemplates, onTemplatesChange }:
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-sm font-black text-slate-950">Novo modelo</h2>
-              <p className="text-xs text-slate-500">Salvamento instantâneo, sem depender de recarregar a página.</p>
+              
             </div>
             <button className="btn btn-primary !px-3 !py-2 text-xs" type="button" onClick={() => save(draft, true)} disabled={savingId === 'novo'}>
               <Plus size={14} /> {savingId === 'novo' ? 'Salvando...' : 'Salvar novo'}

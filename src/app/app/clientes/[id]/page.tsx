@@ -149,7 +149,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
   const clientPhone = client.whatsapp || client.phone || '';
 
   return <div>
-    <PageHeader title={`Pasta do cliente: ${client.name}`} subtitle="Gere documentos, crie cobranças, envie links pelo WhatsApp e salve arquivos na pasta em nuvem do cliente." />
+    <PageHeader title={`Pasta do cliente: ${client.name}`} />
 
     {query?.gerado && (
       <section className="card mb-6 border-green-200 bg-green-50 p-4 text-sm text-green-800">
@@ -168,7 +168,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
     {query?.foto_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível atualizar a foto. Use JPG, PNG ou WebP com até 8 MB.</section>}
 
     <section className="card mb-6 p-5">
-      <div className="grid gap-5 xl:grid-cols-[150px_minmax(0,1fr)_280px]">
+      <div className="grid gap-5 xl:grid-cols-[150px_minmax(0,1fr)]">
         <div className="flex flex-col items-center gap-3 xl:items-start">
           <ClientAvatar clientId={client.id} name={client.name} avatarPath={client.avatar_path} avatarUpdatedAt={client.avatar_updated_at} className="h-28 w-28 [&>span]:text-2xl" fallbackClassName="bg-[#e7f3ef] text-[#075e54]" imageClassName="object-cover" />
           <form action="/api/clients/avatar" method="post" encType="multipart/form-data" className="grid w-full max-w-[220px] gap-2">
@@ -186,7 +186,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
               <button className="btn btn-ghost w-full text-[11px] text-red-700">Remover foto</button>
             </form>
           )}
-          <p className="text-center text-[10px] font-bold leading-relaxed text-slate-500 xl:text-left">JPG, PNG ou WebP. O AdvOS redimensiona e compacta automaticamente.</p>
+          <p className="text-center text-[10px] font-bold leading-relaxed text-slate-500 xl:text-left">JPG, PNG ou WebP · até 8 MB</p>
         </div>
         <div>
           <h2 className="text-2xl font-black">Dados do cliente</h2>
@@ -213,10 +213,6 @@ export default async function PastaCliente({ params, searchParams }: { params: P
           {query?.cadastro_erro && <section className="compact-alert mb-4 border-red-200 bg-red-50 text-red-800">Não foi possível atualizar o cadastro. Confira os campos e tente novamente.</section>}
           <ClientFullEditor client={client} services={services} />
         </div>
-        <div className="rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-4 text-sm text-slate-600">
-          <b>Pasta em nuvem</b>
-          <p className="mt-2">Esta tela concentra documentos gerados, arquivos enviados manualmente, links de assinatura, cobranças e processos do cliente.</p>
-        </div>
       </div>
     </section>
 
@@ -224,9 +220,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
       <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
         <div>
           <h2 className="text-xl font-black">Serviço prestado</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Defina aqui qual serviço jurídico está sendo prestado para este cliente. O serviço escolhido será usado como base no objeto do contrato e na cobrança.
-          </p>
+          
           {selectedService?.description && <p className="mt-3 rounded-2xl border border-[#eee4d4] bg-[#fbf7ef] p-3 text-sm text-slate-600"><b>Objeto padrão:</b> {selectedService.description}</p>}
         </div>
         <form action="/api/client-service" method="post" className="grid gap-3">
@@ -245,7 +239,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-black">Financeiro do cliente</h2>
-          <p className="mt-1 text-sm text-slate-600">Cadastre cobranças diretamente nesta ficha, informe a forma de pagamento e exclua lançamentos antigos sem sair do cliente.</p>
+          
         </div>
         <Link href={`/app/financeiro`} className="btn btn-secondary">Abrir Financeiro</Link>
       </div>
@@ -265,15 +259,13 @@ export default async function PastaCliente({ params, searchParams }: { params: P
         rows={clientFinanceRows}
         today={new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}
       />
-      <p className="mt-3 text-xs text-slate-500">Excluir aqui remove a mesma cobrança exibida no Financeiro. Cobranças já criadas no Asaas não são canceladas automaticamente no Asaas.</p>
+      <p className="mt-3 text-xs text-slate-500">Excluir no AdvOS não cancela a cobrança no Asaas.</p>
     </section>
 
     <section className="card mb-6 p-6">
       <div className="mb-5">
         <h2 className="text-2xl font-black">Gerar documentos e cobrança</h2>
-        <p className="mt-2 max-w-4xl text-sm text-slate-600">
-          Use esta área dentro da pasta do cliente para gerar contrato, procuração, enviar o PDF para assinatura, criar entrada/parcelas no Asaas e enviar o link de assinatura ao cliente pela API oficial do WhatsApp.
-        </p>
+        
       </div>
 
       <form action="/api/contracts/generate" method="post" className="space-y-6">
@@ -357,7 +349,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
             <input className="input" name="installment_amount" type="number" step="0.01" placeholder="Valor parcela" />
             <input className="input" name="success_fee" type="number" min="0" max="100" step="0.01" defaultValue="30" placeholder="% honorários de êxito" /><input className="input md:col-span-2 xl:col-span-5" name="payment_notes" placeholder="Observações do pagamento" />
           </div>
-          <p className="mt-2 text-xs text-slate-500">Ao gerar, a entrada e as parcelas serão cadastradas no financeiro e enviadas ao Asaas se a integração estiver configurada.</p>
+          <p className="mt-2 text-xs text-slate-500">Geração também cadastra as cobranças e envia ao Asaas, se ativo.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -369,9 +361,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
 
     <section className="card mb-6 p-5">
       <h2 className="text-xl font-black">Enviar documentos para a pasta</h2>
-      <p className="mt-2 text-sm text-slate-600">
-        Arraste um ou mais arquivos para dentro da pasta do cliente. O AdvOS compacta automaticamente antes de salvar e, nos formatos compatíveis, você pode escolher converter para PDF. Você também pode definir o nome de cada documento antes do envio.
-      </p>
+      
       <ClientFileUploader clientId={client.id} />
     </section>
 

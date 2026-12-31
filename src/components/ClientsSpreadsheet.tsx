@@ -125,7 +125,7 @@ export function ClientsSpreadsheet({ clients, services }: { clients: ClientSprea
     <section className="card mb-5 overflow-hidden">
       <div className="border-b border-[#eee8df] p-3.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Clientes</h2><p className="hidden text-[10px] font-medium text-slate-500 md:block">Pesquisa rápida e organização em uma única linha.</p></div>
+          <div className="min-w-0"><h2 className="text-[14px] font-black text-slate-950">Lista de clientes</h2></div>
           <div className="shrink-0 text-[10px] font-black text-slate-500">{filteredClients.length} de {clients.length}</div>
         </div>
 

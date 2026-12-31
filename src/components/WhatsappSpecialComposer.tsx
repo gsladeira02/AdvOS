@@ -140,14 +140,14 @@ export function WhatsappSpecialComposer({ kind, conversation, onClose, onSent }:
             )}
             <input className="input" value={locationName} onChange={(e)=>setLocationName(e.target.value)} placeholder="Nome do local (opcional)"/>
             <input className="input" value={address} onChange={(e)=>setAddress(e.target.value)} placeholder="Endereço (opcional)"/>
-            <p className="text-[10px] font-semibold leading-relaxed text-slate-500">O cliente receberá uma localização nativa do WhatsApp. O AdvOS também guarda as coordenadas no histórico para você abrir o mapa depois.</p>
+            <p className="text-[10px] font-semibold leading-relaxed text-slate-500">Localização registrada no histórico.</p>
           </>}
 
           {kind === 'poll' && <>
             <textarea className="input min-h-[84px] resize-none" value={question} onChange={(e)=>setQuestion(e.target.value)} placeholder="Pergunta da enquete"/>
             {options.map((option, index) => <div key={index} className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-[10px] font-black text-slate-600">{index+1}</span><input className="input" value={option} onChange={(e)=>setOptions((current)=>current.map((item,i)=>i===index?e.target.value:item))} placeholder={`Opção ${index+1}`} maxLength={20}/></div>)}
             {options.length < 3 && <button type="button" onClick={()=>setOptions((current)=>[...current,''])} className="text-xs font-black text-[#075e54]">+ Adicionar terceira opção</button>}
-            <p className="text-[10px] font-semibold leading-relaxed text-slate-500">A Cloud API não expõe a enquete nativa do app; o AdvOS envia opções como botões interativos oficiais do WhatsApp.</p>
+            <p className="text-[10px] font-semibold leading-relaxed text-slate-500">Enquete enviada como botões interativos.</p>
           </>}
 
           {kind === 'event' && <>

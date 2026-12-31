@@ -42,8 +42,8 @@ export default async function Prazos({ searchParams }: { searchParams?: Promise<
   </form>;
 
   return <div>
-    <PageHeader title="Prazos" subtitle="Vencimentos, responsáveis e prioridades em ordem cronológica." />
-    <ResponsiveFormSection title="Novo prazo" description="Cadastre um vencimento sem ocupar espaço permanente no PWA.">{form}</ResponsiveFormSection>
+    <PageHeader title="Prazos" />
+    <ResponsiveFormSection title="Novo prazo">{form}</ResponsiveFormSection>
 
     <div className="hidden md:block table-responsive"><table className="table professional-table min-w-[760px]"><thead><tr><th>Prazo</th><th>Data</th><th>Cliente</th><th>Processo</th><th>Prioridade</th><th>Status</th></tr></thead><tbody>
       {rows.map((d:any)=><tr key={d.id}><td><b className="table-ellipsis max-w-[260px]">{d.title}</b></td><td>{dateBR(d.due_date)}</td><td><span className="table-ellipsis max-w-[180px]">{d.clients?.name || '-'}</span></td><td>{d.cases?.case_number || '-'}</td><td>{priorityLabel(d.priority)}</td><td><span className={'badge ' + deadlineClass(d.due_date,d.status)}>{statusLabel(d.status)}</span></td></tr>)}

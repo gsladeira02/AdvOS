@@ -124,13 +124,12 @@ export default async function WhatsAppCentral({ searchParams }: { searchParams?:
     <div className="whatsapp-page">
       <PageHeader
         title="WhatsApp"
-        subtitle="Central de atendimento"
         action={<Link href="/app/integracoes" className="btn btn-secondary">Configurar integração</Link>}
       />
 
       {!active && (
         <section className="card mb-6 border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
-          A integração do WhatsApp ainda não está concluída. Acesse Integrações para revisar a configuração e testar a conexão.
+          WhatsApp não conectado.
         </section>
       )}
 

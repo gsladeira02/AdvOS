@@ -53,6 +53,17 @@ with sync_playwright() as p:
  page.on('console',lambda msg:print('CONSOLE:',msg.type,msg.text,flush=True) if msg.type in ('error','warning') else None)
  page.on('requestfailed',lambda req:print('REQUEST FAILED:',req.url,req.failure,flush=True))
  origin='http://127.0.0.1:3112'
+ dock_preferences={}
+ def dock_route(route):
+  if route.request.method=='POST':
+   body=route.request.post_data_json
+   profile=body['profileId']
+   if profile not in dock_preferences or not body.get('initialize'):
+    dock_preferences[profile]=body['dock']
+  else:
+   profile=parse_qs(urlparse(route.request.url).query).get('profileId',[''])[0]
+  route.fulfill(json={'ok':True,'dock':dock_preferences.get(profile)})
+ page.route('**/api/desktop/dock*',dock_route)
  def mock_app(route):
   path='/desktop-test/whatsapp' if '/app/whatsapp' in route.request.url else '/desktop-test/frame'
   route.fulfill(status=302,headers={'Location':origin+path+'?advos-window=1'})
@@ -255,11 +266,28 @@ with sync_playwright() as p:
  page.locator('.os-dock-item[title="Dashboard"]').click(button='right')
  expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
  page.locator('.os-dock-item[title="Clientes"]').drag_to(page.locator('.os-dock-item[title="Cobranças"]'))
+ expect(page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
  page.reload()
+ expect(page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
  expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
  expect(page.locator('.os-dock-launcher')).to_have_css('background-color','rgba(0, 0, 0, 0)')
  names=page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')
  assert names.index('Cobranças')<names.index('Clientes'),names
+ # Two independent browser contexts, no shared localStorage.
+ other=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
+ other_page=other.new_page()
+ other_page.route('**/api/desktop/dock*',dock_route)
+ other_page.goto(origin+'/desktop-test')
+ expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
+ assert other_page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')==names
+ other_page.goto(origin+'/desktop-test?profile=fixture-other')
+ expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
+ expect(other_page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(1)
+ other_page.goto(origin+'/desktop-test?profile=fixture-user')
+ expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
+ expect(other_page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ other.close()
+ print('PASS Dock: two browser contexts, saved order and favorites, profile isolation',flush=True)
  print('PASS desktop: relógio, maximizar/restaurar, minimizar, rascunho, redimensionar, editar, enviar e deduplicar, Dock persistente',flush=True)
  for width,height in [(768,1024),(390,844),(320,568)]:
   page.set_viewport_size({'width':width,'height':height})

@@ -118,7 +118,7 @@ export function ExecutionsBuilder({clients, installments, today, incompleteCount
       Nenhum cliente possui parcela vencida e não paga no momento.
     </section>}
     {clients.length>0 && !readyClients.length && <section className="card p-5 text-sm text-slate-600">
-      Há clientes com pelo menos uma parcela em atraso, mas todos precisam completar os dados indicados abaixo antes da geração dos documentos judiciais.
+      Complete os cadastros pendentes para gerar as execuções.
     </section>}
     {clients.length>0 && <section className="card p-4">
       <label className="block text-sm font-semibold" htmlFor="execution-client-search">Buscar cliente</label>

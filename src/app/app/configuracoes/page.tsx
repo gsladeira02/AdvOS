@@ -13,7 +13,7 @@ export default async function Configuracoes(){
   const canAdmin = isAdminRole(profile.role);
 
   return <div>
-    <PageHeader title="Configurações" subtitle="Atualize os dados do escritório, do seu usuário e do acesso ao sistema." />
+    <PageHeader title="Configurações" />
     {needsSetup && <section className="card mb-6 border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
       Complete os dados principais do escritório para manter cadastros, documentos e comunicações corretamente identificados.
     </section>}
@@ -53,7 +53,7 @@ export default async function Configuracoes(){
       {canAdmin && <form action="/api/settings" method="post" className="card p-6 lg:col-span-2">
         <input type="hidden" name="section" value="subscription" />
         <h2 className="text-xl font-black">Acesso interno</h2>
-        <p className="mt-1 text-sm text-slate-500">Controle interno do período de acesso do escritório.</p>
+        
         <div className="mt-5 grid gap-4 md:grid-cols-4">
           <div><label className="label">Plano</label><input name="plan" defaultValue={sub?.plan||'interno'} className="input mt-1" /></div>
           <div><label className="label">Status</label><select name="status" defaultValue={sub?.status||'ativa'} className="input mt-1"><option value="ativa">Ativa</option><option value="vencida">Vencida</option><option value="suspensa">Suspensa</option></select></div>

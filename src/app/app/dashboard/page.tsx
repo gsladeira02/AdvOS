@@ -121,7 +121,6 @@ export default async function Dashboard() {
     <div>
       <PageHeader
         title="Painel geral"
-        subtitle="Visão consolidada do escritório: leads, serviços, financeiro, processos e rotina operacional."
         action={<div className="flex flex-wrap gap-2"><Link href="/app/atividades" className="btn btn-primary">Central de atividades</Link><Link href="/app/whatsapp" className="btn btn-secondary"><MessageCircle size={15} /> Abrir WhatsApp</Link></div>}
       />
 
@@ -160,7 +159,7 @@ export default async function Dashboard() {
       </div>
 
       <details className="mobile-disclosure card mt-2 md:hidden">
-        <summary className="mobile-disclosure-summary"><span className="text-[11px] font-black">Gráficos do escritório</span><span className="text-[9px] font-bold text-slate-500">Toque para expandir</span></summary>
+        <summary className="mobile-disclosure-summary"><span className="text-[11px] font-black">Gráficos do escritório</span></summary>
         <div className="border-t border-[#eee8df] p-2"><OfficeDashboardCharts leadsByStage={leadsByStage} services={servicesChart} financeMonths={financeMonths} waitingValue={waitingValue} overdueValue={overdueValue} /></div>
       </details>
 
@@ -177,14 +176,14 @@ export default async function Dashboard() {
           <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[9px] font-black uppercase text-emerald-700">Contratados</p><p className="mt-1 text-xl font-black text-emerald-950">{marketingDashboard.summary.contracted}</p><p className="text-[9px] font-bold text-emerald-700">{marketingDashboard.summary.conversionRate}% conversão</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="text-[9px] font-black uppercase text-violet-700">Receita contratada</p><p className="mt-1 text-lg font-black text-violet-950">{money(marketingDashboard.summary.contractRevenue)}</p><p className="text-[9px] font-bold text-violet-700">{money(marketingDashboard.summary.receivedRevenue)} recebido</p></div>
           <div className="rounded-xl bg-amber-50 p-3"><p className="text-[9px] font-black uppercase text-amber-700">Retorno da mídia</p><p className="mt-1 text-xl font-black text-amber-950">{marketingDashboard.summary.spend > 0 ? `${Number(marketingDashboard.summary.roas || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}x` : '—'}</p><p className="text-[9px] font-bold text-amber-700">{marketingDashboard.summary.spend > 0 ? `ROAS · ROI ${Number(marketingDashboard.summary.roi || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : 'Informe custos no painel'}</p></div>
-        </div> : <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-800">Rode a migration v9.58 para ativar os indicadores comerciais.</p>}
+        </div> : <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-800">Indicadores comerciais indisponíveis.</p>}
       </section>
 
       <section className="card mt-4 hidden p-4 md:block">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-black text-slate-950">Operação do WhatsApp</h2>
-            <p className="text-xs font-semibold text-slate-500">Os indicadores que ficavam no Dashboard do WhatsApp agora fazem parte do painel geral.</p>
+            
           </div>
           <Link href="/app/whatsapp" className="inline-flex items-center gap-1 text-xs font-black text-[#075e54] hover:underline">Ir para atendimento <ArrowRight size={13} /></Link>
         </div>

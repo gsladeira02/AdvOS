@@ -61,7 +61,6 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
     <div>
       <PageHeader
         title="Marketing & Comercial"
-        subtitle="Do clique ao pagamento: origem do lead, funil, contratos, receita e retorno por campanha/anúncio."
         action={<Link href="/app/whatsapp?tab=leads" className="btn btn-secondary"><Target size={15}/>Abrir leads</Link>}
       />
 
@@ -89,7 +88,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
 
       <div className="mt-4 grid gap-3 xl:grid-cols-[1.1fr_.9fr]">
         <section className="card p-4">
-          <div className="flex items-center gap-2"><TrendingUp size={16} className="text-[#075e54]"/><div><h2 className="text-[15px] font-black">Funil comercial</h2><p className="text-[10px] font-semibold text-slate-500">Acompanhe a passagem do lead até o primeiro pagamento.</p></div></div>
+          <div className="flex items-center gap-2"><TrendingUp size={16} className="text-[#075e54]"/><div><h2 className="text-[15px] font-black">Funil comercial</h2></div></div>
           <div className="mt-4 space-y-2.5">
             {(dashboard?.funnel || []).map((row: any, index: number) => {
               const width = Math.max(7, Math.round((Number(row.count || 0) / maxFunnel) * 100));
@@ -105,7 +104,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
         </section>
 
         <section className="card p-4">
-          <div className="flex items-center gap-2"><Megaphone size={16} className="text-[#075e54]"/><div><h2 className="text-[15px] font-black">Origem dos resultados</h2><p className="text-[10px] font-semibold text-slate-500">Compare Meta, Google e entradas orgânicas.</p></div></div>
+          <div className="flex items-center gap-2"><Megaphone size={16} className="text-[#075e54]"/><div><h2 className="text-[15px] font-black">Origem dos resultados</h2></div></div>
           <div className="mt-3 space-y-2">
             {(dashboard?.platform || []).map((row: any) => <div key={row.key} className="rounded-xl border border-[#eee4d4] p-3">
               <div className="flex items-center justify-between gap-2"><b className="text-xs text-slate-900">{row.label}</b><span className="text-[10px] font-black text-[#075e54]">{row.leads} lead(s)</span></div>
@@ -118,7 +117,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
       </div>
 
       <section className="card mt-4 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee4d4] p-4"><div><h2 className="text-[15px] font-black">Campanhas</h2><p className="text-[10px] font-semibold text-slate-500">Ranking por receita contratada e conversão.</p></div><BarChart3 size={18} className="text-[#075e54]"/></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee4d4] p-4"><div><h2 className="text-[15px] font-black">Campanhas</h2></div><BarChart3 size={18} className="text-[#075e54]"/></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left text-[10px]">
             <thead className="bg-[#fbf8f2] text-[9px] uppercase text-slate-500"><tr><th className="p-3">Canal / campanha</th><th className="p-3">Leads</th><th className="p-3">Qualif.</th><th className="p-3">Contratos</th><th className="p-3">Conversão</th><th className="p-3">Receita</th><th className="p-3">Recebido</th><th className="p-3">Custo</th><th className="p-3">ROAS</th></tr></thead>
@@ -130,7 +129,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
 
       <div className="mt-4 grid gap-3 xl:grid-cols-2">
         <section className="card overflow-hidden">
-          <div className="border-b border-[#eee4d4] p-4"><h2 className="text-[15px] font-black">Anúncios / criativos</h2><p className="text-[10px] font-semibold text-slate-500">Quais anúncios geram contratos, não apenas mensagens.</p></div>
+          <div className="border-b border-[#eee4d4] p-4"><h2 className="text-[15px] font-black">Anúncios / criativos</h2></div>
           <div className="max-h-[520px] overflow-auto">
             {(dashboard?.ads || []).slice(0, 20).map((row: any) => <div key={row.key} className="border-b border-[#f1ece4] p-3 last:border-b-0"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><b className="block truncate text-[11px] text-slate-900" title={row.label}>{row.label}</b><p className="truncate text-[9px] font-semibold text-slate-400">{platformLabel(row.platform)} · {row.campaign}</p></div><span className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-black text-emerald-700">{money(row.contractRevenue)}</span></div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[9px] font-bold text-slate-500"><span>{row.leads} leads</span><span>{row.contracted} contratos</span><span>{pct(row.conversionRate)} conversão</span>{row.spend > 0 && <span>{ratio(row.roas)} ROAS</span>}</div></div>)}
             {!dashboard?.ads?.length && <p className="p-4 text-sm text-slate-500">Nenhum anúncio identificado.</p>}
@@ -138,7 +137,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
         </section>
 
         <section className="card p-4">
-          <h2 className="text-[15px] font-black">Por que os leads são perdidos?</h2><p className="text-[10px] font-semibold text-slate-500">O motivo passa a ser obrigatório ao mover um lead para uma etapa de perda.</p>
+          <h2 className="text-[15px] font-black">Por que os leads são perdidos?</h2>
           <div className="mt-3 space-y-2">
             {(dashboard?.lossReasons || []).map((row: any) => <div key={row.key} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5"><span className="text-[10px] font-bold text-slate-700">{row.label}</span><b className="rounded-full bg-white px-2 py-1 text-[10px] text-slate-900 shadow-sm">{row.count}</b></div>)}
             {!dashboard?.lossReasons?.length && <p className="text-sm text-slate-500">Nenhuma perda registrada no período.</p>}
@@ -148,7 +147,7 @@ export default async function MarketingPage({ searchParams }: { searchParams?: P
       </div>
 
       <section className="card mt-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-[15px] font-black"><CircleDollarSign size={16} className="text-[#075e54]"/>Custos de mídia</h2><p className="text-[10px] font-semibold text-slate-500">Necessário para CPL, CPA, ROI e ROAS. Pode ser lançado por plataforma, campanha ou anúncio.</p></div>{!canManageSpend && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-500">Somente administradores alteram custos</span>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-[15px] font-black"><CircleDollarSign size={16} className="text-[#075e54]"/>Custos de mídia</h2><p className="text-[10px] font-semibold text-slate-500">CPL, CPA, ROI e ROAS.</p></div>{!canManageSpend && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-500">Somente administradores alteram custos</span>}</div>
         {canManageSpend && <form action="/api/marketing/spend" method="post" className="mt-4 grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
           <input type="hidden" name="redirect_to" value={`/app/marketing?period=${period}`} />
           <label><span className="label">Plataforma</span><select className="input mt-1" name="source_platform" required><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></label>

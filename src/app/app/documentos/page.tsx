@@ -38,7 +38,7 @@ export default async function CentralArquivos({ searchParams }: { searchParams?:
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Central de arquivos" subtitle="Todas as pastas dos clientes em um único lugar." />
+      <PageHeader title="Central de arquivos" />
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="card flex items-center gap-3 p-4">
           <span className="rounded-xl bg-blue-50 p-3 text-blue-700"><FolderOpen size={21} /></span>
@@ -56,7 +56,7 @@ export default async function CentralArquivos({ searchParams }: { searchParams?:
 
       <section className="card p-4 sm:p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 className="text-lg font-black text-slate-900">Pastas dos clientes</h2><p className="text-sm text-slate-500">Selecione uma pasta para consultar, enviar ou organizar os documentos.</p></div>
+          <div><h2 className="text-lg font-black text-slate-900">Pastas dos clientes</h2></div>
           <form action="/app/documentos" method="get" className="flex w-full gap-2 sm:max-w-sm">
             <label className="relative min-w-0 flex-1">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

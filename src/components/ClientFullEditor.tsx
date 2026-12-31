@@ -7,7 +7,7 @@ function Field({label,name,value,type='text',maxLength,required=false,placeholde
 }
 export function ClientFullEditor({client,services}:{client:Client;services:Service[]}) {
  return <section className="card mb-6 p-5">
-  <div className="mb-4"><h2 className="text-xl font-black">Editar cadastro completo</h2><p className="mt-1 text-xs text-slate-500">Atualize identificação, contatos, endereço e contrato em um único lugar.</p></div>
+  <div className="mb-4"><h2 className="text-xl font-black">Editar cadastro completo</h2></div>
   <form action="/api/clients/update" method="post" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
    <input type="hidden" name="client_id" value={client.id}/>
    <div className="md:col-span-2 xl:col-span-3"><h3 className="border-b border-[#eee8df] pb-2 text-sm font-black">Identificação</h3></div>

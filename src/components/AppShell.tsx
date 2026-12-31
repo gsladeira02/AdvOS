@@ -19,7 +19,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <SessionSecurityGuard />
-      <AppShellClient userName={userName} firmName={firmName} isAdmin={isAdmin}>
+      <AppShellClient key={String(profile.id)} profileId={String(profile.id)} userName={userName} firmName={firmName} isAdmin={isAdmin}>
         {children}
       </AppShellClient>
     </>

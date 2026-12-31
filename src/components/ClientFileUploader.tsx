@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileDown, FileText, Sparkles } from 'lucide-react';
+import { FileDown, FileText } from 'lucide-react';
 
 type SelectedFile = {
   file: File;
@@ -115,15 +115,6 @@ export function ClientFileUploader({ clientId }: { clientId: string }) {
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950">
-        <div className="flex items-start gap-3">
-          <Sparkles className="mt-0.5 h-5 w-5 shrink-0" />
-          <div className="min-w-0">
-            <p className="font-black leading-relaxed">Compactação automática ativada</p>
-            <p className="mt-1 leading-relaxed text-emerald-900/80">O AdvOS otimiza PDFs, imagens e documentos compactáveis antes de armazenar. Se a otimização não reduzir o tamanho com segurança, o original é preservado.</p>
-          </div>
-        </div>
-      </div>
 
       <div
         className={`rounded-3xl border-2 border-dashed p-6 text-center transition ${dragging ? 'border-[#12213a] bg-[#fbf7ef]' : 'border-[#e8dcc9] bg-white'}`}
@@ -146,8 +137,8 @@ export function ClientFileUploader({ clientId }: { clientId: string }) {
           multiple
           onChange={(event) => event.target.files && addFiles(event.target.files)}
         />
-        <p className="text-lg font-black leading-relaxed text-[#12213a]">Arraste um ou mais documentos para esta pasta</p>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">Também é possível selecionar vários arquivos de uma vez pelo computador.</p>
+        <p className="text-lg font-black leading-relaxed text-[#12213a]">Arraste os arquivos aqui</p>
+        
         <button type="button" className="btn btn-secondary mt-4" onClick={() => inputRef.current?.click()}>
           Selecionar documentos
         </button>

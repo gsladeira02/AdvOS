@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/PageHeader';
 import Link from 'next/link';
 import { getCurrentProfile } from '@/lib/current';
 import { createAdminSupabase } from '@/lib/supabase/admin';
@@ -104,12 +105,7 @@ export default async function Assinaturas({ searchParams }: { searchParams?: Pro
 
   return (
     <div className="space-y-5">
-      <div className="page-header">
-        <div>
-          <h1>Assinaturas</h1>
-          <p>Gerencie documentos em assinatura e consulte os PDFs concluídos.</p>
-        </div>
-      </div>
+      <PageHeader title="Assinaturas" />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Link href="/app/assinaturas?tab=pendentes" className={`card p-4 ${tab === 'pendentes' ? 'ring-2 ring-emerald-500' : ''}`}>

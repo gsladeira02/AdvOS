@@ -49,7 +49,7 @@ export default async function Usuarios({ searchParams }: { searchParams?: Promis
           required
         />
         <p className="mt-1 text-[9px] font-bold leading-relaxed text-slate-500">
-          Mín. 6 caracteres. Somente letras e números; pode ser só letras, só números ou combinação.
+          Mín. 6 caracteres alfanuméricos.
         </p>
       </div>
       <select className="input compact-input" name="role" defaultValue="membro" aria-label="Perfil de acesso">
@@ -62,8 +62,8 @@ export default async function Usuarios({ searchParams }: { searchParams?: Promis
 
   return (
     <div>
-      <PageHeader title="Usuários" subtitle="Pessoas autorizadas a acessar o AdvOS e seus níveis de permissão." />
-      <ResponsiveFormSection title="Novo usuário" description="Cadastre o acesso e defina se o usuário será membro ou administrador.">
+      <PageHeader title="Usuários" />
+      <ResponsiveFormSection title="Novo usuário">
         {form}
       </ResponsiveFormSection>
 

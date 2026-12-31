@@ -38,7 +38,7 @@ export function OfficeDashboardCharts({
           <TrendingUp size={17} className="text-[#075e54]" />
           <div>
             <h2 className="text-sm font-black text-slate-950">Funil de leads</h2>
-            <p className="text-[10px] font-semibold text-slate-500">Distribuição atual por etapa do atendimento.</p>
+            
           </div>
         </div>
         <div className="space-y-3 p-5">
@@ -62,7 +62,7 @@ export function OfficeDashboardCharts({
           <BriefcaseBusiness size={17} className="text-[#075e54]" />
           <div>
             <h2 className="text-sm font-black text-slate-950">Serviços mais contratados</h2>
-            <p className="text-[10px] font-semibold text-slate-500">Quantidade de clientes vinculados a cada serviço.</p>
+            
           </div>
         </div>
         <div className="space-y-3 p-5">

@@ -200,7 +200,7 @@ export function WhatsappSettingsCenter({
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-black text-slate-950">Configurações do WhatsApp</h2>
-        <p className="text-xs font-semibold text-slate-500">Cadastre uma vez e selecione durante o atendimento.</p>
+        
       </div>
 
       <div className="flex flex-wrap gap-2 rounded-2xl border border-[#e6dccb] bg-white p-2 shadow-sm">
@@ -217,7 +217,7 @@ export function WhatsappSettingsCenter({
         <div className="space-y-4">
           <section className="panel p-4">
             <h3 className="text-sm font-black text-slate-950">Cadastrar tag</h3>
-            <p className="mt-1 text-xs text-slate-500">Depois do cadastro, a conversa terá apenas um seletor de tags.</p>
+            
             <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(220px,1fr)_auto_auto] lg:items-end">
               <label className="min-w-0"><span className="label">Nome da tag</span><input className="input mt-1" value={tagDraft.name} onChange={(e) => setTagDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Ex.: Urgente, Trabalhista, Cobrança" maxLength={48} /></label>
               <div className="min-w-0"><span className="label">Cor</span><div className="mt-2"><ColorPalette value={tagDraft.color} onChange={(color) => setTagDraft((d) => ({ ...d, color }))} /></div></div>
@@ -270,7 +270,7 @@ export function WhatsappSettingsCenter({
           </section>
 
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#e6dccb] bg-[#fbf7ef] px-4 py-3"><h3 className="text-sm font-black text-slate-950">Etapas e nomes do funil</h3><p className="text-xs text-slate-500">Renomeie, ordene, desative ou crie novas etapas.</p></div>
+            <div className="border-b border-[#e6dccb] bg-[#fbf7ef] px-4 py-3"><h3 className="text-sm font-black text-slate-950">Etapas e nomes do funil</h3></div>
             <div className="divide-y divide-[#eee7dc]">
               {localStages.map((stage: any, index: number) => (
                 <div key={stage.id} className="grid gap-3 p-3 xl:grid-cols-[76px_minmax(180px,1fr)_auto_145px_110px_minmax(140px,auto)_auto] xl:items-center">
@@ -293,7 +293,7 @@ export function WhatsappSettingsCenter({
           <section className="panel p-4">
             <div className="flex items-start gap-3">
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#075e54]"><Bot size={18}/></div>
-              <div className="min-w-0"><h3 className="text-sm font-black text-slate-950">Nova resposta automática</h3><p className="mt-1 text-xs leading-relaxed text-slate-500">Novos leads recebem a mensagem apenas uma vez por regra e conversa. Repetições do webhook da Meta não geram mensagens duplicadas.</p></div>
+              <div className="min-w-0"><h3 className="text-sm font-black text-slate-950">Nova resposta automática</h3><p className="mt-1 text-xs leading-relaxed text-slate-500">Uma mensagem por regra e conversa.</p></div>
             </div>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <label><span className="label">Nome da automação</span><input className="input mt-1" value={autoDraft.name} onChange={(e)=>setAutoDraft((d)=>({...d,name:e.target.value}))} maxLength={80} /></label>
@@ -306,7 +306,7 @@ export function WhatsappSettingsCenter({
           </section>
 
           <section className="panel overflow-hidden">
-            <div className="border-b border-[#e6dccb] bg-[#fbf7ef] px-4 py-3"><h3 className="text-sm font-black text-slate-950">Respostas automáticas cadastradas</h3><p className="text-xs leading-relaxed text-slate-500">O histórico identifica mensagens enviadas pela automação. Desative uma regra sem apagá-la quando quiser interromper os disparos.</p></div>
+            <div className="border-b border-[#e6dccb] bg-[#fbf7ef] px-4 py-3"><h3 className="text-sm font-black text-slate-950">Respostas automáticas cadastradas</h3></div>
             <div className="divide-y divide-[#eee7dc]">
               {localAutoReplies.map((rule:any)=>(
                 <div key={rule.id} className={`p-4 ${rule.active===false?'opacity-70':''}`}>
@@ -319,7 +319,7 @@ export function WhatsappSettingsCenter({
                   </div>
                 </div>
               ))}
-              {!localAutoReplies.length&&<p className="p-4 text-xs font-bold leading-relaxed text-slate-500">Nenhuma resposta automática cadastrada ainda. Rode a migration v9.56 no Supabase e cadastre a primeira automação acima.</p>}
+              {!localAutoReplies.length&&<p className="p-4 text-xs font-bold leading-relaxed text-slate-500">Nenhuma resposta automática cadastrada.</p>}
             </div>
           </section>
         </div>
