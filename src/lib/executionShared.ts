@@ -42,6 +42,29 @@ export function pendingExecutionClients<T extends {id:string}>(clients:T[], reco
   const generated = new Set(records.map(record=>record.client_id).filter(Boolean));
   return clients.filter(client=>!generated.has(client.id));
 }
+export type ExecutionHistorySortKey = 'client' | 'comarca' | 'generated' | 'total' | 'protocol';
+export type ExecutionHistorySortDir = 'asc' | 'desc';
+export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionHistorySortKey, direction: ExecutionHistorySortDir, nameFor: (row: ExecutionRecord) => string = row=>row.client_name) {
+  const collator = new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+  const compareName=(a:ExecutionRecord,b:ExecutionRecord)=>collator.compare(nameFor(a),nameFor(b)) || a.id.localeCompare(b.id);
+  function value(row:ExecutionRecord): string | number | null {
+    if(key==='client')return nameFor(row);
+    if(key==='comarca')return row.comarca || null;
+    if(key==='generated')return row.last_generated_at ? Date.parse(row.last_generated_at) : null;
+    if(key==='protocol')return row.protocolled_at ? Date.parse(row.protocolled_at) : 0;
+    return row.last_total_cents == null ? null : Number(row.last_total_cents);
+  }
+  return [...records].sort((a,b)=>{
+    const x=value(a),y=value(b);
+    const xm=x==null||(typeof x==='number'&&!Number.isFinite(x));
+    const ym=y==null||(typeof y==='number'&&!Number.isFinite(y));
+    // Unknown dates, values and comarcas always stay at the bottom.
+    if(xm!==ym)return xm?1:-1;
+    if(xm&&ym)return compareName(a,b);
+    const compared=typeof x==='number'&&typeof y==='number'?x-y:collator.compare(String(x),String(y));
+    return compared ? (direction==='asc'?compared:-compared) : compareName(a,b);
+  });
+}
 export type ExecutionLine = {
   id: string;
   due_date: string;

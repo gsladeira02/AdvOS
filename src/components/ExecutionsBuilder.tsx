@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { unzipSync, zipSync } from 'fflate';
-import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord } from '@/lib/executionShared';
+import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
 const normalizeName=(value:string)=>value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
 function displayDate(value:string|null) {
@@ -29,6 +29,8 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
   const [regenerating,setRegenerating]=useState<string[]>([]);
   const [historySearch,setHistorySearch]=useState('');
   const [statusFilter,setStatusFilter]=useState<'all'|'pending'|'protocolled'>('all');
+  const [historySortKey,setHistorySortKey]=useState<ExecutionHistorySortKey>('generated');
+  const [historySortDir,setHistorySortDir]=useState<ExecutionHistorySortDir>('desc');
   const [historyMessage,setHistoryMessage]=useState('');
   const [updating,setUpdating]=useState<string[]>([]);
   const [manualOpen,setManualOpen]=useState(false);
@@ -65,11 +67,27 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
     return clientOptions.filter(c=>!known.has(c.id)&&(!query||normalizeName(c.name).includes(query)));
   },[records,recent,clientOptions,manualSearch]);
   const recordNames=useMemo(()=>new Map(clientOptions.map(c=>[c.id,c.name])),[clientOptions]);
-  const visibleHistory=useMemo(()=>records.filter(row=>{
-    const name=recordNames.get(row.client_id||'')||row.client_name;
-    return (!historySearch||normalizeName(name).includes(normalizeName(historySearch)))
-      && (statusFilter==='all'||(statusFilter==='protocolled')===!!row.protocolled_at);
-  }).sort((a,b)=>(b.last_generated_at||b.registered_at).localeCompare(a.last_generated_at||a.registered_at)||a.client_name.localeCompare(b.client_name,'pt-BR')),[records,recordNames,historySearch,statusFilter]);
+  const visibleHistory=useMemo(()=>{
+    const nameFor=(row:ExecutionRecord)=>recordNames.get(row.client_id||'')||row.client_name;
+    return sortExecutionHistory(records.filter(row=>
+      (!historySearch||normalizeName(nameFor(row)).includes(normalizeName(historySearch)))
+      && (statusFilter==='all'||(statusFilter==='protocolled')===!!row.protocolled_at)
+    ),historySortKey,historySortDir,nameFor);
+  },[records,recordNames,historySearch,statusFilter,historySortKey,historySortDir]);
+  function toggleHistorySort(key:ExecutionHistorySortKey) {
+    if(historySortKey===key){setHistorySortDir(dir=>dir==='asc'?'desc':'asc');return;}
+    setHistorySortKey(key);
+    setHistorySortDir(key==='client'||key==='comarca'?'asc':'desc');
+  }
+  function historyHeader(label:string,key:ExecutionHistorySortKey) {
+    const active=historySortKey===key;
+    return <th aria-sort={active?(historySortDir==='asc'?'ascending':'descending'):'none'}>
+      <button type="button" className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-left font-black uppercase tracking-wide"
+        title={'Ordenar por '+label.toLowerCase()} onClick={()=>toggleHistorySort(key)}>
+        <span>{label}</span><span aria-hidden="true" className="text-[12px] leading-none">{active?(historySortDir==='asc'?'↑':'↓'):'↕'}</span>
+      </button>
+    </th>;
+  }
   const visibleReadyClients=visibleClients.filter(c=>missingExecutionFields(c).length===0);
   const selectedClients=readyClients.filter(c=>selected.includes(c.id));
   const allVisibleReadySelected=visibleReadyClients.length>0&&visibleReadyClients.every(c=>selected.includes(c.id));
@@ -219,10 +237,27 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
             <option value="all">Todos</option><option value="pending">A protocolar</option><option value="protocolled">Protocoladas</option>
           </select></label>
         </div>
+        <div className="mt-3 grid items-end gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-semibold">Ordenar por
+            <select className="input mt-1 w-full" value={historySortKey} onChange={e=>{
+              const key=e.target.value as ExecutionHistorySortKey;setHistorySortKey(key);
+              setHistorySortDir(key==='client'||key==='comarca'?'asc':'desc');
+            }}>
+              <option value="client">Cliente</option><option value="comarca">Comarca</option><option value="generated">Data da geração</option>
+              <option value="total">Valor da execução</option><option value="protocol">Protocolo</option>
+            </select>
+          </label>
+          <div><span className="block text-sm font-semibold mb-1">Ordem</span>
+            <div className="finance-filter-order" role="group" aria-label="Ordem">
+              <button type="button" className={historySortDir==='asc'?'is-active':''} aria-pressed={historySortDir==='asc'} onClick={()=>setHistorySortDir('asc')}>↑ Crescente</button>
+              <button type="button" className={historySortDir==='desc'?'is-active':''} aria-pressed={historySortDir==='desc'} onClick={()=>setHistorySortDir('desc')}>↓ Decrescente</button>
+            </div>
+          </div>
+        </div>
         {historyMessage&&<p className="mt-3 text-sm" role="status">{historyMessage}</p>}
         <div className="table-responsive mt-4">
           <table className="table min-w-[780px]">
-            <thead><tr><th>Cliente</th><th>Comarca</th><th>Última geração</th><th>Valor da execução</th><th>Protocolado</th><th>Ações</th></tr></thead>
+            <thead><tr>{historyHeader("Cliente","client")}{historyHeader("Comarca","comarca")}{historyHeader("Última geração","generated")}{historyHeader("Valor da execução","total")}{historyHeader("Protocolado","protocol")}<th>Ações</th></tr></thead>
             <tbody>
               {visibleHistory.map(row=>{
                 const name=recordNames.get(row.client_id||'')||row.client_name;
