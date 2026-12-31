@@ -76,7 +76,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   const workingComarca=(id:string)=>regenerating.includes(id)?recordedComarca.get(id)||comarcaByClient.get(id):comarcaByClient.get(id);
   const pendingComarcas=executionComarcaOptions(workingClients.map(c=>workingComarca(c.id)));
   const historyComarcas=executionComarcaOptions(records.map(r=>r.comarca));
-  const allComarcas=executionComarcaOptions([...comarcaByClient.values(),...historyComarcas]);
+  const allComarcas=executionComarcaOptions([...Array.from(comarcaByClient.values()),...historyComarcas]);
   const visibleClients=workingClients.filter(c=>(!normalizedSearch||normalizeName(c.name).includes(normalizedSearch))
     && matchesExecutionComarca(workingComarca(c.id),pendingComarca));
   const validCustomComarca=parseExecutionComarca(customComarca);

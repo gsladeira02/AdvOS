@@ -88,7 +88,8 @@ export async function POST(req:Request) {
     const allFiles:Record<string,Uint8Array>={};
     const historyRows:{client_id:string;comarca:string;total_cents:number;installment_count:number}[]=[];
     const used=new Set<string>();
-    for(const [clientIndex,item] of selected.entries()){
+    for(let clientIndex=0;clientIndex<selected.length;clientIndex++){
+      const item=selected[clientIndex];
       const client=clients.get(item.id)!;
       const missing=missingExecutionFields(client);
       if(missing.length) return NextResponse.json({error:'Cadastro incompleto: '+client.name+' ('+missing.join(', ')+').'},{status:400});

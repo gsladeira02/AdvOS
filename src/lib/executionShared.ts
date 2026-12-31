@@ -268,11 +268,11 @@ export function extractClientComarca(address: string | null, city?: string | nul
 const BRAZILIAN_UFS=new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
 export function parseExecutionComarca(value:unknown):string|null {
   if(typeof value!=='string'||value.length>120||/[\x00-\x1f\x7f]/.test(value))return null;
-  const match=value.trim().normalize('NFC').match(/^([\p{L}\p{M} .’'\-]{2,100})\s*\/\s*([a-z]{2})$/iu);
+  const match=value.trim().normalize('NFC').match(/^([A-Za-zÀ-ÖØ-öø-ÿ .’'\-]{2,100})\s*\/\s*([a-z]{2})$/i);
   if(!match)return null;
   const city=match[1].trim().replace(/ +/g,' ');
   const uf=match[2].toUpperCase();
-  if(!/\p{L}/u.test(city)||city.length<2||!BRAZILIAN_UFS.has(uf))return null;
+  if(!/[A-Za-zÀ-ÖØ-öø-ÿ]/.test(city)||city.length<2||!BRAZILIAN_UFS.has(uf))return null;
   return city+'/'+uf;
 }
 export function executionComarcaKey(value:string|null|undefined):string {
