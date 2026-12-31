@@ -49,3 +49,41 @@ test('history can sort by client, generation date, value, comarca and protocol i
   assert.deepEqual(order('protocol','desc'),['b','a','c']);
   assert.deepEqual(entries.map(r=>r.id),['a','b','c']); // source unchanged
 });
+
+const {parseExecutionReceiptAmount,isExecutionReceiptDate,executionReceiptBalance}=load('src/lib/executionShared.ts');
+test('receipt values accept Brazilian decimals and reject invalid, zero and negative payments',()=>{
+  assert.equal(parseExecutionReceiptAmount('1.234,56'),123456);
+  assert.equal(parseExecutionReceiptAmount('1234,56'),123456);
+  assert.equal(parseExecutionReceiptAmount('1234.56'),123456);
+  assert.equal(parseExecutionReceiptAmount('R$ 500,5'),50050);
+  assert.equal(parseExecutionReceiptAmount('1.250'),125000);
+  for(const value of ['','0','-20,00','100,001','1,2,3','abc','1000000001'])
+    assert.equal(parseExecutionReceiptAmount(value),null,value);
+});
+test('receipt date must be real and no later than today',()=>{
+  assert.equal(isExecutionReceiptDate('2026-12-31','2026-12-31'),true);
+  assert.equal(isExecutionReceiptDate('2024-02-29','2026-12-31'),true);
+  assert.equal(isExecutionReceiptDate('2026-02-29','2026-12-31'),false);
+  assert.equal(isExecutionReceiptDate('2027-01-01','2026-12-31'),false);
+  assert.equal(isExecutionReceiptDate('2026-13-05','2026-12-31'),false);
+});
+test('partial, full and excess receipts show the correct outstanding balance without negative amounts',()=>{
+  assert.equal(executionReceiptBalance('400000',0).remaining,400000);
+  assert.equal(executionReceiptBalance('400000',100000+50000).remaining,250000);
+  assert.equal(executionReceiptBalance(400000,400000).remaining,0);
+  const excess=executionReceiptBalance(400000,450000);
+  assert.equal(excess.remaining,0);assert.equal(excess.excess,50000);
+  assert.equal(executionReceiptBalance(null,100000).remaining,null);
+});
+test('received and outstanding balances can be sorted numerically, unknown balances last',()=>{
+  const rows=[
+    {id:'a',client_name:'A',last_total_cents:50000},
+    {id:'b',client_name:'B',last_total_cents:60000},
+    {id:'c',client_name:'C',last_total_cents:null},
+  ];
+  const receipts={a:10000,b:50000,c:20000};
+  const sort=(key,dir)=>sortExecutionHistory(rows,key,dir,x=>x.client_name,x=>receipts[x.id]).map(x=>x.id);
+  assert.deepEqual(sort('received','desc'),['b','c','a']);
+  assert.deepEqual(sort('remaining','asc'),['b','a','c']);
+  assert.deepEqual(sort('remaining','desc'),['a','b','c']);
+});

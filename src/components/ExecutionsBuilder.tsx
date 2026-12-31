@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { unzipSync, zipSync } from 'fflate';
-import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
+import { RotateCw } from 'lucide-react';
+import { ExecutionReceiptDialog } from '@/components/ExecutionReceiptDialog';
+import { calculateExecution, isOverdueCollectible, missingExecutionFields, extractClientComarca, formatReal, formatBRDate, pendingExecutionClients, sortExecutionHistory, executionReceiptBalance, type ExecutionReceipt, type ExecutionClient, type ExecutionInstallment, type ExecutionRecord, type ExecutionHistorySortKey, type ExecutionHistorySortDir } from '@/lib/executionShared';
 
 const normalizeName=(value:string)=>value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
 function displayDate(value:string|null) {
@@ -18,13 +20,16 @@ function saveZip(files:Record<string,Uint8Array>, filename:string) {
   link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-export function ExecutionsBuilder({clients, installments, history, clientOptions, today, withoutOverdueCount}: {
-  clients: ExecutionClient[]; installments: ExecutionInstallment[]; history: ExecutionRecord[];
+export function ExecutionsBuilder({clients, installments, history, receipts, clientOptions, today, withoutOverdueCount}: {
+  clients: ExecutionClient[]; installments: ExecutionInstallment[]; history: ExecutionRecord[]; receipts:ExecutionReceipt[];
   clientOptions:{id:string;name:string}[]; today:string; withoutOverdueCount:number;
 }) {
   const router=useRouter();
   const [view,setView]=useState<'pending'|'history'>('pending');
   const [records,setRecords]=useState(history);
+  const [receiptRows,setReceiptRows]=useState(receipts);
+  const [receiptRecordId,setReceiptRecordId]=useState<string|null>(null);
+  useEffect(()=>setReceiptRows(receipts),[receipts]);
   const [recent,setRecent]=useState<string[]>([]);
   const [regenerating,setRegenerating]=useState<string[]>([]);
   const [historySearch,setHistorySearch]=useState('');
@@ -67,13 +72,27 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
     return clientOptions.filter(c=>!known.has(c.id)&&(!query||normalizeName(c.name).includes(query)));
   },[records,recent,clientOptions,manualSearch]);
   const recordNames=useMemo(()=>new Map(clientOptions.map(c=>[c.id,c.name])),[clientOptions]);
+  const receiptGroups=useMemo(()=>{
+    const groups=new Map<string,ExecutionReceipt[]>();
+    for(const row of receiptRows)groups.set(row.execution_record_id,[...(groups.get(row.execution_record_id)||[]),row]);
+    return groups;
+  },[receiptRows]);
+  const receivedByRecord=useMemo(()=>{
+    const totals=new Map<string,number>();
+    for(const row of receiptRows)totals.set(row.execution_record_id,(totals.get(row.execution_record_id)||0)+Number(row.amount_cents));
+    return totals;
+  },[receiptRows]);
+  const receiptRecord=records.find(row=>row.id===receiptRecordId);
+  function receiptSaved(row:ExecutionReceipt){
+    setReceiptRows(current=>current.some(item=>item.id===row.id)?current:([...current,row]));
+  }
   const visibleHistory=useMemo(()=>{
     const nameFor=(row:ExecutionRecord)=>recordNames.get(row.client_id||'')||row.client_name;
     return sortExecutionHistory(records.filter(row=>
       (!historySearch||normalizeName(nameFor(row)).includes(normalizeName(historySearch)))
       && (statusFilter==='all'||(statusFilter==='protocolled')===!!row.protocolled_at)
-    ),historySortKey,historySortDir,nameFor);
-  },[records,recordNames,historySearch,statusFilter,historySortKey,historySortDir]);
+    ),historySortKey,historySortDir,nameFor,row=>receivedByRecord.get(row.id)||0);
+  },[records,recordNames,historySearch,statusFilter,historySortKey,historySortDir,receivedByRecord]);
   function toggleHistorySort(key:ExecutionHistorySortKey) {
     if(historySortKey===key){setHistorySortDir(dir=>dir==='asc'?'desc':'asc');return;}
     setHistorySortKey(key);
@@ -244,7 +263,7 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
               setHistorySortDir(key==='client'||key==='comarca'?'asc':'desc');
             }}>
               <option value="client">Cliente</option><option value="comarca">Comarca</option><option value="generated">Data da geração</option>
-              <option value="total">Valor da execução</option><option value="protocol">Protocolo</option>
+              <option value="total">Valor da execução</option><option value="received">Recebido</option><option value="remaining">Falta receber</option><option value="protocol">Protocolo</option>
             </select>
           </label>
           <div><span className="block text-sm font-semibold mb-1">Ordem</span>
@@ -256,18 +275,21 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
         </div>
         {historyMessage&&<p className="mt-3 text-sm" role="status">{historyMessage}</p>}
         <div className="table-responsive mt-4">
-          <table className="table min-w-[780px]">
-            <thead><tr>{historyHeader("Cliente","client")}{historyHeader("Comarca","comarca")}{historyHeader("Última geração","generated")}{historyHeader("Valor da execução","total")}{historyHeader("Protocolado","protocol")}<th>Ações</th></tr></thead>
+          <table className="table min-w-[990px]">
+            <thead><tr>{historyHeader("Cliente","client")}{historyHeader("Comarca","comarca")}{historyHeader("Última geração","generated")}{historyHeader("Valor da execução","total")}{historyHeader("Recebido","received")}{historyHeader("Falta receber","remaining")}{historyHeader("Protocolado","protocol")}<th>Ações</th></tr></thead>
             <tbody>
               {visibleHistory.map(row=>{
                 const name=recordNames.get(row.client_id||'')||row.client_name;
                 const eligible=clients.find(c=>c.id===row.client_id);
+                const balance=executionReceiptBalance(row.last_total_cents,receivedByRecord.get(row.id)||0);
                 const canRegenerate=!!eligible&&missingExecutionFields(eligible).length===0;
                 return <tr key={row.id}>
                   <td className="font-semibold">{row.client_id&&recordNames.has(row.client_id)?<Link href={'/app/clientes/'+row.client_id} className="hover:underline">{name}</Link>:name}</td>
                   <td>{row.comarca||'—'}</td>
                   <td>{row.last_generated_at?displayDate(row.last_generated_at):<span className="text-xs text-slate-500">Anterior (data não registrada)</span>}</td>
-                  <td>{row.last_total_cents==null?'—':formatReal(Number(row.last_total_cents))}</td>
+                  <td className="whitespace-nowrap tabular-nums">{balance.total==null?'—':formatReal(balance.total)}</td>
+                  <td className="whitespace-nowrap tabular-nums text-emerald-700">{formatReal(balance.received)}</td>
+                  <td className="whitespace-nowrap font-bold tabular-nums">{balance.remaining==null?'—':formatReal(balance.remaining)}{balance.excess>0&&<span className="block text-xs font-normal">Excedente: {formatReal(balance.excess)}</span>}</td>
                   <td>
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" className="h-4 w-4" aria-label={'Protocolado: '+name} checked={!!row.protocolled_at} disabled={updating.includes(row.id)}
@@ -275,12 +297,16 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
                       <span>{row.protocolled_at?displayDate(row.protocolled_at):'Pendente'}</span>
                     </label>
                   </td>
-                  <td><button type="button" className="btn btn-secondary whitespace-nowrap text-xs" disabled={!canRegenerate||busy}
-                    title={canRegenerate?'Gerar novamente com os dados atuais':eligible?'Complete o cadastro para gerar':'Sem parcelas vencidas disponíveis'}
-                    onClick={()=>row.client_id&&regenerate(row.client_id)}>Gerar novamente</button></td>
+                  <td><div className="flex items-center gap-2">
+                    <button type="button" className="btn btn-secondary whitespace-nowrap text-xs" onClick={()=>setReceiptRecordId(row.id)}>Receber</button>
+                    <button type="button" className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed" disabled={!canRegenerate||busy}
+                      aria-label={'Gerar novamente: '+name}
+                      title={canRegenerate?'Gerar novamente com os dados atuais':eligible?'Complete o cadastro para gerar':'Sem parcelas vencidas disponíveis'}
+                      onClick={()=>row.client_id&&regenerate(row.client_id)}><RotateCw size={19} strokeWidth={2.5} aria-hidden="true"/></button>
+                  </div></td>
                 </tr>;
               })}
-              {!visibleHistory.length&&<tr><td colSpan={6} className="text-slate-500">{records.length?'Nenhuma execução encontrada.':'Nenhuma execução registrada.'}</td></tr>}
+              {!visibleHistory.length&&<tr><td colSpan={8} className="text-slate-500">{records.length?'Nenhuma execução encontrada.':'Nenhuma execução registrada.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -380,6 +406,7 @@ export function ExecutionsBuilder({clients, installments, history, clientOptions
       {message && <p className="text-sm text-slate-700" role="status">{message}</p>}
     </section>
     </>}
+    {receiptRecord&&<ExecutionReceiptDialog key={receiptRecord.id} record={receiptRecord} name={recordNames.get(receiptRecord.client_id||'')||receiptRecord.client_name} receipts={receiptGroups.get(receiptRecord.id)||[]} today={today} onSaved={receiptSaved} onClose={()=>{setReceiptRecordId(null);router.refresh();}}/>}
   </div>;
 }
 

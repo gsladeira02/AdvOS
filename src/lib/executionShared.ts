@@ -42,9 +42,42 @@ export function pendingExecutionClients<T extends {id:string}>(clients:T[], reco
   const generated = new Set(records.map(record=>record.client_id).filter(Boolean));
   return clients.filter(client=>!generated.has(client.id));
 }
-export type ExecutionHistorySortKey = 'client' | 'comarca' | 'generated' | 'total' | 'protocol';
+export type ExecutionReceipt = {
+  id:string;
+  execution_record_id:string;
+  amount_cents:number|string;
+  receipt_date:string;
+  created_at:string;
+};
+export const EXECUTION_RECEIPT_MAX_CENTS=100000000000;
+export function parseExecutionReceiptAmount(value:string):number|null {
+  let raw=value.trim().replace(/^R\$\s*/i,'');
+  if(raw.includes(',')){
+    if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(raw))return null;
+    raw=raw.replace(/\./g,'').replace(',','.');
+  }else if(/^\d{1,3}(?:\.\d{3})+$/.test(raw)){
+    raw=raw.replace(/\./g,'');
+  }
+  if(!/^\d+(?:\.\d{1,2})?$/.test(raw))return null;
+  const [whole,fraction='']=raw.split('.');
+  const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+  return Number.isSafeInteger(cents)&&cents>=1&&cents<=EXECUTION_RECEIPT_MAX_CENTS?cents:null;
+}
+export function isExecutionReceiptDate(value:string,today:string) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<'1900-01-01'||value>today)return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+}
+export function executionReceiptBalance(totalCents:number|string|null,receivedCents:number) {
+  const total=totalCents==null?null:Number(totalCents);
+  const validTotal=total!=null&&Number.isSafeInteger(total)&&total>=0?total:null;
+  return {total:validTotal,received:receivedCents,
+    remaining:validTotal==null?null:Math.max(0,validTotal-receivedCents),
+    excess:validTotal==null?0:Math.max(0,receivedCents-validTotal)};
+}
+export type ExecutionHistorySortKey = 'client' | 'comarca' | 'generated' | 'total' | 'received' | 'remaining' | 'protocol';
 export type ExecutionHistorySortDir = 'asc' | 'desc';
-export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionHistorySortKey, direction: ExecutionHistorySortDir, nameFor: (row: ExecutionRecord) => string = row=>row.client_name) {
+export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionHistorySortKey, direction: ExecutionHistorySortDir, nameFor: (row: ExecutionRecord) => string = row=>row.client_name, receivedFor: (row:ExecutionRecord)=>number = ()=>0) {
   const collator = new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
   const compareName=(a:ExecutionRecord,b:ExecutionRecord)=>collator.compare(nameFor(a),nameFor(b)) || a.id.localeCompare(b.id);
   function value(row:ExecutionRecord): string | number | null {
@@ -52,6 +85,8 @@ export function sortExecutionHistory(records: ExecutionRecord[], key: ExecutionH
     if(key==='comarca')return row.comarca || null;
     if(key==='generated')return row.last_generated_at ? Date.parse(row.last_generated_at) : null;
     if(key==='protocol')return row.protocolled_at ? Date.parse(row.protocolled_at) : 0;
+    if(key==='received')return receivedFor(row);
+    if(key==='remaining')return executionReceiptBalance(row.last_total_cents,receivedFor(row)).remaining;
     return row.last_total_cents == null ? null : Number(row.last_total_cents);
   }
   return [...records].sort((a,b)=>{
