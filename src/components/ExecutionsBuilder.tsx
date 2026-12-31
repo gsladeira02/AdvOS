@@ -101,10 +101,13 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   function historyHeader(label:string,key:ExecutionHistorySortKey) {
     const active=historySortKey===key;
     return <th aria-sort={active?(historySortDir==='asc'?'ascending':'descending'):'none'}>
-      <button type="button" className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-left font-black uppercase tracking-wide"
-        title={'Ordenar por '+label.toLowerCase()} onClick={()=>toggleHistorySort(key)}>
-        <span>{label}</span><span aria-hidden="true" className="text-[12px] leading-none">{active?(historySortDir==='asc'?'↑':'↓'):'↕'}</span>
-      </button>
+      <div className="inline-flex items-center gap-1 whitespace-nowrap">
+        <span>{label}</span><button type="button" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sm font-black hover:bg-slate-100 hover:text-slate-900"
+          aria-label={'Ordenar por '+label.toLowerCase()+(active?(historySortDir==='asc'?', decrescente':', crescente'):'')}
+          title={'Ordenar por '+label.toLowerCase()} onClick={()=>toggleHistorySort(key)}>
+          <span aria-hidden="true">{active?(historySortDir==='asc'?'↑':'↓'):'↕'}</span>
+        </button>
+      </div>
     </th>;
   }
   const visibleReadyClients=visibleClients.filter(c=>missingExecutionFields(c).length===0);
@@ -255,23 +258,6 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
           <label className="block text-sm font-semibold">Protocolo<select className="input mt-1 w-full" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'all'|'pending'|'protocolled')}>
             <option value="all">Todos</option><option value="pending">A protocolar</option><option value="protocolled">Protocoladas</option>
           </select></label>
-        </div>
-        <div className="mt-3 grid items-end gap-3 sm:grid-cols-2">
-          <label className="block text-sm font-semibold">Ordenar por
-            <select className="input mt-1 w-full" value={historySortKey} onChange={e=>{
-              const key=e.target.value as ExecutionHistorySortKey;setHistorySortKey(key);
-              setHistorySortDir(key==='client'||key==='comarca'?'asc':'desc');
-            }}>
-              <option value="client">Cliente</option><option value="comarca">Comarca</option><option value="generated">Data da geração</option>
-              <option value="total">Valor da execução</option><option value="received">Recebido</option><option value="remaining">Falta receber</option><option value="protocol">Protocolo</option>
-            </select>
-          </label>
-          <div><span className="block text-sm font-semibold mb-1">Ordem</span>
-            <div className="finance-filter-order" role="group" aria-label="Ordem">
-              <button type="button" className={historySortDir==='asc'?'is-active':''} aria-pressed={historySortDir==='asc'} onClick={()=>setHistorySortDir('asc')}>↑ Crescente</button>
-              <button type="button" className={historySortDir==='desc'?'is-active':''} aria-pressed={historySortDir==='desc'} onClick={()=>setHistorySortDir('desc')}>↓ Decrescente</button>
-            </div>
-          </div>
         </div>
         {historyMessage&&<p className="mt-3 text-sm" role="status">{historyMessage}</p>}
         <div className="table-responsive mt-4">
