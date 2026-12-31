@@ -26,6 +26,22 @@ export type ExecutionInstallment = {
   paid_at: string | null;
   description?: string | null;
 };
+export type ExecutionRecord = {
+  id: string;
+  client_id: string | null;
+  client_name: string;
+  comarca: string | null;
+  registered_at: string;
+  last_generated_at: string | null;
+  generation_count: number;
+  last_total_cents: number | string | null;
+  last_installment_count: number | null;
+  protocolled_at: string | null;
+};
+export function pendingExecutionClients<T extends {id:string}>(clients:T[], records:Pick<ExecutionRecord,'client_id'>[]) {
+  const generated = new Set(records.map(record=>record.client_id).filter(Boolean));
+  return clients.filter(client=>!generated.has(client.id));
+}
 export type ExecutionLine = {
   id: string;
   due_date: string;
@@ -145,3 +161,4 @@ export function extractClientComarca(address: string | null, city?: string | nul
   const fallback=value.match(/(?:^|,)\s*([^,\/\d<>]{2,75})\s*\/\s*([A-Z]{2})(?:,|$)/);
   return fallback?fallback[1].trim()+'/'+fallback[2]:null;
 }
+

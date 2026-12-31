@@ -84,6 +84,7 @@ export async function POST(req:Request) {
 
     // Every non-paid, non-cancelled installment is included, never a client-selected subset.
     const allFiles:Record<string,Uint8Array>={};
+    const historyRows:{client_id:string;comarca:string;total_cents:number;installment_count:number}[]=[];
     const used=new Set<string>();
     for(const [clientIndex,item] of selected.entries()){
       const client=clients.get(item.id)!;
@@ -107,8 +108,14 @@ export async function POST(req:Request) {
       const folder=selected.length>40?'Execucoes Judiciais/Pasta '+String(Math.floor(clientIndex/40)+1).padStart(2,'0')+'/':'Execucoes Judiciais/';
       allFiles[folder+basename+'.docx']=rendered.docx;
       allFiles[folder+basename+'.pdf']=rendered.pdf;
+      historyRows.push({client_id:client.id,comarca,total_cents:rendered.calculation.totalCents,installment_count:remaining.length});
     }
     const zip=zipSync(allFiles,{level:6});
+    // Mark only completed generations, after every document and the ZIP exist.
+    // The atomic upsert retains the existing protocol checkbox on regeneration.
+    const history=await db.rpc('advos_record_execution_generation',{p_firm:firm,p_rows:historyRows});
+    if(history.error || Number(history.data)!==historyRows.length)
+      throw Error('Não foi possível registrar as execuções geradas.');
     return new Response(Buffer.from(zip),{
       status:200,
       headers:{
@@ -123,3 +130,4 @@ export async function POST(req:Request) {
     return NextResponse.json({error:'Falha ao gerar os arquivos. Revise os dados e tente novamente.'},{status:500});
   }
 }
+

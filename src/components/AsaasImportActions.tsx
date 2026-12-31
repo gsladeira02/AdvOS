@@ -6,7 +6,7 @@ import type { AsaasProgress } from '@/lib/asaasProgress';
 
 type Service = { id: string; name: string; active?: boolean };
 type Operation = 'import' | 'aic' | 'deduplicate';
-type Source = 'asaas' | 'aic';
+type Source = 'auto' | 'asaas' | 'aic';
 
 function Progress({ progress }: { progress: AsaasProgress }) {
   const measurable = typeof progress.total === 'number' && typeof progress.completed === 'number';
@@ -21,7 +21,7 @@ function Progress({ progress }: { progress: AsaasProgress }) {
 }
 
 export function AsaasImportActions({ services }: { services: Service[] }) {
-  const [source, setSource] = useState<Source>('asaas');
+  const [source, setSource] = useState<Source>('auto');
   const [operation, setOperation] = useState<Operation | null>(null);
   const [progress, setProgress] = useState<AsaasProgress>({ stage: 'Iniciando' });
   const [error, setError] = useState('');
@@ -79,11 +79,12 @@ export function AsaasImportActions({ services }: { services: Service[] }) {
         <fieldset disabled={!!operation} className="space-y-4">
           <label className="block"><span className="label">Origem</span>
             <select className="input mt-1" value={source} onChange={e => setSource(e.target.value as Source)}>
+              <option value="auto">Detectar automaticamente</option>
               <option value="asaas">Asaas</option>
               <option value="aic">Planilha AIC</option>
             </select>
           </label>
-          <label className="block"><span className="label">{source === 'aic' ? 'Planilha AIC (Dados Contrato)' : 'Arquivo do Asaas'}</span><input key={source} type="file" name="file" accept={source === 'aic' ? '.xlsx,.xls' : '.csv,.xlsx,.xls'} required className="input mt-1" /></label>
+          <label className="block"><span className="label">{source === 'aic' ? 'Planilha AIC (Dados Contrato)' : source === 'auto' ? 'Arquivo de importação' : 'Arquivo do Asaas'}</span><input key={source} type="file" name="file" accept={source === 'aic' ? '.xlsx,.xls' : '.csv,.xlsx,.xls'} required className="input mt-1" /></label>
           {source === 'aic' ? <>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="create_missing_clients" value="true" />Criar clientes inexistentes</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="overwrite_existing_clients" value="true" />Substituir dados cadastrais já preenchidos</label>

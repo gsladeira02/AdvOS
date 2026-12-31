@@ -1,3 +1,4 @@
+import { isAicWorkbook, importAic } from '@/lib/aicImportServer';
 import { asaasProgressResponse, type ReportAsaasProgress } from '@/lib/asaasProgress';
 import {financialStatus} from '@/lib/financeSchedule';
 import { NextResponse } from 'next/server';
@@ -9,6 +10,7 @@ import { paymentMethodFromBillingType } from '@/lib/finance';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 const MAX_IMPORT_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 50_000;
@@ -287,6 +289,12 @@ async function importAsaas(req: Request, { session, profile }: Awaited<ReturnTyp
   try {
     report({ stage: 'Lendo planilha' });
     const buffer = Buffer.from(await file.arrayBuffer());
+    // The source workbook, not the dropdown's default, decides the importer.
+    // An automatically detected AIC file must never inherit the Asaas form's
+    // default permission to create historical clients or overwrite information.
+    if (/\.(xlsx|xls)$/i.test(fileName) && (isAicWorkbook(buffer) || /\baic\b/i.test(fileName))) {
+      return importAic(req, { profile, session }, report, { form, buffer, existingOnly: true } as const);
+    }
     const rows = readRows(fileName, buffer);
     if (rows.length > MAX_IMPORT_ROWS) return safeRedirect(req, { erro: `A planilha excede o limite de ${MAX_IMPORT_ROWS.toLocaleString('pt-BR')} linhas.` });
     if (!rows.length) return safeRedirect(req, { erro: 'Nenhuma linha encontrada no arquivo.' });
@@ -515,3 +523,4 @@ async function importAsaas(req: Request, { session, profile }: Awaited<ReturnTyp
     return safeRedirect(req, { erro: error?.message || 'Não foi possível importar o arquivo.' });
   }
 }
+
