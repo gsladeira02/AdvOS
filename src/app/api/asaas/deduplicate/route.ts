@@ -128,7 +128,7 @@ async function deduplicateAsaas(req: Request, { session, profile }: Awaited<Retu
     const installments = await loadAllAsaasInstallments(admin, lawFirmId);
 
     const orphanCandidates = new Set<string>();
-    const duplicateGroups = strongGroups(installments, paymentKeys);
+    const duplicateGroups = strongGroups<InstallmentRow>(installments, paymentKeys);
     let completed = 0;
     report({ stage: 'Limpeza de cobranças', completed, total: duplicateGroups.length });
     for (const bucket of duplicateGroups) {
@@ -173,7 +173,7 @@ async function deduplicateAsaas(req: Request, { session, profile }: Awaited<Retu
     report({ stage: 'Carregando clientes' });
     const clients = await loadAllClients(admin, lawFirmId);
 
-    const duplicateClientGroups = strongGroups(clients, clientKeys);
+    const duplicateClientGroups = strongGroups<ClientRow>(clients, clientKeys);
     const totalClients = duplicateClientGroups.reduce((sum, group) => sum + group.length - 1, 0);
     completed = 0;
     report({ stage: 'Mesclando clientes duplicados', completed, total: totalClients });
