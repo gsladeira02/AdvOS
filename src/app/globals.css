@@ -1054,3 +1054,21 @@ html:has(.whatsapp-page),body:has(.whatsapp-page) {height:100%;overflow:hidden;t
 @media(prefers-reduced-motion:reduce) {
   .advos-os.dock-hidden.dock-revealed .os-dock-wrap {animation:none}
 }
+
+/* Bulk financial messaging, shared desktop and mobile dialog. */
+.finance-batch-actions{display:flex;gap:8px;flex-wrap:wrap}
+.finance-batch-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:normal;min-height:40px!important;line-height:1.3;padding:8px 12px!important;font-size:12px!important}
+.finance-batch-dialog{width:min(100%,640px)}
+.finance-batch-scopes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.finance-batch-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:1px solid #e2e5eb;border-radius:12px;background:#f8fafc;font-size:13px}
+.finance-batch-list{border:1px solid #e2e5eb;border-radius:12px;overflow:hidden}
+.finance-batch-row{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:13px;line-height:1.4}
+.finance-batch-row+.finance-batch-row,.finance-batch-preview+.finance-batch-preview{border-top:1px solid #eaecf0}
+.finance-batch-row input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#172033;cursor:pointer}
+.finance-batch-row input[type=checkbox]:disabled{cursor:not-allowed}
+.finance-batch-preview summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;cursor:pointer;font-size:12px;list-style:none}
+.finance-batch-preview summary::before{content:'›';font-size:16px;font-weight:700}
+.finance-batch-preview summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+.finance-batch-preview[open] summary::before{content:'⌄'}
+.finance-batch-preview>div{padding:0 12px 12px 26px;display:grid;gap:5px}
+@media(max-width:767px){.finance-batch-actions .btn{flex:1 1 150px}.finance-batch-actions .btn svg{flex:none}.finance-batch-row{padding:10px 9px}}

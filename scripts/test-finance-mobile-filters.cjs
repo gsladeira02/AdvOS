@@ -51,6 +51,8 @@ function mount() {
     '@/components/TablePagination': {TablePagination:'pagination'},
     '@/components/FinanceInstallmentActions': {FinanceInstallmentActions:'actions'},
     '@/lib/finance': {paymentMethodLabel: () => 'Pix'},
+    '@/lib/financeBatchCharge': {chargeUrl: () => '', installmentLabel: () => 'Cobrança de honorários'},
+    '@/components/FinanceBatchActions': {FinanceBatchActions:'batch-actions'},
   };
   const module = {exports:{}};
   new Function('require','module','exports','document',outputText)(
