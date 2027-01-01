@@ -4,6 +4,7 @@ import { sendWhatsAppTemplate, sendWhatsAppText, MetaSendRejectedError } from '@
 import { readJsonBody, SecurityError, enforceRateLimit, publicErrorMessage } from '@/lib/security';
 import { createAdminSupabase } from '@/lib/supabase/admin';
 import { createHash } from 'node:crypto';
+import { resolveFinanceBatchCharge } from '@/lib/financeBatchServer';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -22,7 +23,13 @@ export async function POST(req: Request) {
     const {session,profile}=await getCurrentProfile();
     const admin=createAdminSupabase();
     await enforceRateLimit(admin,`user:${session.user.id}:whatsapp-send`,90,60);
-    const body=await readJsonBody(req,131072);
+    let body=await readJsonBody(req,131072);
+    if(body.finance_charge){
+      if(!body.requestId)throw new SecurityError('Identificador de envio obrigatório.',400);
+      const verified=await resolveFinanceBatchCharge(admin,profile,body.finance_charge);
+      // Ignore all client-supplied recipients and message fields in bulk operations.
+      body={requestId:body.requestId,phone:verified.phone,client_id:verified.clientId,message:verified.message,mode:'template',template_name:verified.templateName,template_language:verified.templateLanguage,template_parameters:verified.templateParameters};
+    }
     const phone=str(body.phone||body.to),message=str(body.message),replyToId=str(body.replyToId)||null,clientId=str(body.client_id||body.clientId)||null;
     const templateName=str(body.template_name||body.templateName||body.meta_template_name||body.metaTemplateName);
     const templateLanguage=str(body.template_language||body.templateLanguage||body.meta_template_language||body.metaTemplateLanguage)||'pt_BR';

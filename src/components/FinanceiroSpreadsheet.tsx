@@ -11,6 +11,8 @@ import { dateBR, money } from '@/lib/utils';
 import { TablePagination } from '@/components/TablePagination';
 import { FinanceInstallmentActions } from '@/components/FinanceInstallmentActions';
 import { paymentMethodLabel } from '@/lib/finance';
+import { chargeUrl, installmentLabel } from '@/lib/financeBatchCharge';
+import { FinanceBatchActions } from '@/components/FinanceBatchActions';
 
 type ClientOption = {
   id: string;
@@ -54,25 +56,6 @@ function toTime(date?: string | null) {
   if (!date) return 0;
   const time = new Date(`${date}T00:00:00`).getTime();
   return Number.isFinite(time) ? time : 0;
-}
-
-function chargeUrl(installment: any) {
-  return installment.invoice_url || installment.payment_url || installment.bank_slip_url || '';
-}
-
-function installmentLabel(installment: any) {
-  const raw = installment.financial_contracts?.description || installment.raw_payload?.descricao || installment.raw_payload?.description || '';
-  const text = String(raw).trim();
-
-  const explicitInstallment =
-    String(installment.raw_payload?.parcela || installment.raw_payload?.Parcela || installment.raw_payload?.installmentNumber || installment.raw_payload?.payment?.installmentNumber || '').trim();
-
-  if (explicitInstallment) return explicitInstallment;
-
-  const match = text.match(/(?:parcela|parc\.?|prestação)\s*(?:n[ºo°.]*)?\s*([0-9]+(?:\s*\/\s*[0-9]+)?)/i);
-  if (match?.[1]) return `Parcela ${match[1].replace(/\s+/g, '')}`;
-
-  return text || 'Cobrança de honorários';
 }
 
 function SortButton(props: {
@@ -336,6 +319,7 @@ export function FinanceiroSpreadsheet({ installments, clients, firmName, firmPho
             <Filter size={16} /><span>Filtros</span>
           </button>
         </div>
+        <div className="mt-2"><FinanceBatchActions rows={rows} templates={templates} firmName={firmName} firmPhone={firmPhone} userName={userName} today={today} dateFrom={dateFrom} dateTo={dateTo}/></div>
         <div className="mt-2">{statusButtons}</div>
         <div className="mt-2 hidden grid-cols-4 gap-2 md:grid">{advancedFilters}</div>
       </div>

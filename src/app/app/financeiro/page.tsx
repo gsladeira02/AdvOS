@@ -12,17 +12,28 @@ import { FinanceChargeForm } from '@/components/FinanceChargeForm';
 import { chargeBreakdown } from '@/lib/financeSchedule';
 import { reconcileFinancialStatus } from '@/lib/financeReconcile';
 
+// Pagination of the database query is independent of the visible table pagination.
+async function loadAllInstallments(admin: ReturnType<typeof createAdminSupabase>, firm: string) {
+  const rows: any[] = [];
+  const size = 500;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await admin.from('financial_installments')
+      .select('*, financial_contracts(description, clients(id,name,doc,email,phone,whatsapp,asaas_customer_id))')
+      .eq('law_firm_id', firm).order('due_date', { ascending: true }).order('id')
+      .range(from, from + size - 1);
+    if (error || !data) throw new Error('Não foi possível carregar todas as cobranças.');
+    rows.push(...data);
+    if (data.length < size) return rows;
+  }
+}
+
 export default async function Financeiro() {
   const { profile } = await getCurrentProfile();
   const admin = createAdminSupabase();
   await reconcileFinancialStatus(admin, profile.law_firm_id).catch(()=>{});
 
-  const [items, clients, firmRes, templatesRes] = await Promise.all([
-    admin
-      .from('financial_installments')
-      .select('*, financial_contracts(description, clients(id,name,doc,email,phone,whatsapp,asaas_customer_id))')
-      .eq('law_firm_id', profile.law_firm_id)
-      .order('due_date', { ascending: true }),
+  const [installments, clients, firmRes, templatesRes] = await Promise.all([
+    loadAllInstallments(admin, profile.law_firm_id),
     admin.from('clients').select('id,name').eq('law_firm_id', profile.law_firm_id).order('name'),
     admin.from('law_firms').select('name,phone').eq('id', profile.law_firm_id).maybeSingle(),
     admin
@@ -31,10 +42,9 @@ export default async function Financeiro() {
       .eq('law_firm_id', profile.law_firm_id)
       .eq('category', 'cobranca')
       .eq('active', true)
-      .order('name'),
+      .order('name').order('id'),
   ]);
 
-  const installments = items.data || [];
   const clientsList = clients.data || [];
   const firm = firmRes.data as any;
   const chargeTemplates = (templatesRes.data?.length ? templatesRes.data.filter(templateAvailable) : DEFAULT_MESSAGE_TEMPLATES.filter((t) => t.category === 'cobranca')).map((template: any) => ({
