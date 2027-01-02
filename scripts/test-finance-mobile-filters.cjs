@@ -18,7 +18,10 @@ const find = (tree, predicate) => {
   return node;
 };
 
-function mount() {
+const actualCalendar = {};
+require("node:vm").runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/financeSchedule.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:actualCalendar,Date,Intl});
+
+function mount(today="2026-12-30",holiday=false) {
   let position = 0;
   const state = [];
   const react = {
@@ -36,14 +39,14 @@ function mount() {
     ['2','2026-02-01',50,'b','atrasado'],
     ['3','2026-03-01',320,'c','atrasado'],
     ['4','2026-12-30',90,'a','pendente'],
-  ].map(([id,due_date,amount,clientId,status]) => ({ id,due_date,amount,status,financial_contracts:{clients:clients.find(c=>c.id===clientId)} }));
+  ].concat(holiday?[['5','2026-12-31',100,'b','pendente'],['6','2027-01-01',110,'c','pendente'],['7','2027-01-04',200,'a','pendente']]:[]).map(([id,due_date,amount,clientId,status]) => ({ id,due_date,amount,status,financial_contracts:{clients:clients.find(c=>c.id===clientId)} }));
   const jsx = { jsx: createNode, jsxs: createNode, Fragment: 'fragment' };
   const imports = {
     react, 'react/jsx-runtime': jsx, 'react-dom': { createPortal: (node, target) => createNode('portal', {children:node,target}) },
     '@/components/AppleDateField': { AppleDateField: 'date-field' },
     '@/lib/financeSchedule': {
-      todayBrazil: () => '2026-12-30', allowedFinancialStatus: () => true,
-      financialStatus: s => s, chargeBreakdown: item => ({total:item.amount,principal:item.amount}),
+      todayBrazil: () => today, allowedFinancialStatus: () => true,
+      financialStatus: s => s, matchesFinancialToday: actualCalendar.matchesFinancialToday, chargeBreakdown: item => ({total:item.amount,principal:item.amount}),
     },
     'next/link': 'link', 'lucide-react': {},
     '@/components/FinanceWhatsappCharge': {FinanceWhatsappCharge:'charge'},
@@ -113,4 +116,10 @@ test('the mobile modal has a centered fixed overlay and a non-scrolling action f
   assert.match(css,/\.finance-filter-overlay\{[^}]*position:fixed;[^}]*align-items:center;justify-content:center/);
   assert.match(css,/\.finance-filter-content\{[^}]*overflow-y:auto/);
   assert.match(css,/\.finance-filter-footer\{flex:none/);
+});
+
+test('Hoje shows the outstanding year-end carryover on weekend and first business day in the mobile modal',()=>{
+ for(const [date,expected] of [['2027-01-02',['Beto','Caio']],['2027-01-04',['Beto','Caio','Ana']]]){
+  const app=mount(date,true);app.open();app.click('Hoje');app.click('Aplicar filtros');assert.deepEqual(app.names(),expected);
+ }
 });

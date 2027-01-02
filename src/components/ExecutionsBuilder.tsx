@@ -146,7 +146,7 @@ export function ExecutionsBuilder({clients, installments, history, receipts, cli
   const visibleReadyClients=visibleClients.filter(c=>missingExecutionFields(c).length===0);
   const selectedClients=readyClients.filter(c=>selected.includes(c.id));
   const allVisibleReadySelected=visibleReadyClients.length>0&&visibleReadyClients.every(c=>selected.includes(c.id));
-  const hasFuture=selectedClients.some(c=>(rowsByClient.get(c.id)||[]).some(x=>!!x.due_date && x.due_date>=today));
+  const hasFuture=selectedClients.some(c=>(rowsByClient.get(c.id)||[]).some(x=>!!x.due_date && !isOverdueCollectible(x,today)));
   const principalTotal=selectedClients.reduce((sum,c)=>{
     return sum+(rowsByClient.get(c.id)||[]).reduce((v,i)=>v+Math.round(Number(i.amount)*100),0);
   },0);

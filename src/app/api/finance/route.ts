@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const schedule=installmentSchedule(String(f.get('amount')||''),Number(f.get('installment_count')||1),String(f.get('due_date')||''),String(f.get('schedule_mode')||'monthly'),Number(f.get('interval_days')||30));
     const fees=lateFeeSettings({late_interest_monthly_pct:f.get('late_interest_monthly_pct'),late_fine_type:f.get('late_fine_type'),late_fine_value:f.get('late_fine_value')});
     const today=todayBrazil(),requested=String(f.get('status')||'pendente');
-    if(requested==='atrasado'&&schedule.some(p=>p.due_date>=today))throw new Error('Não é permitido marcar vencimentos futuros ou de hoje como em atraso.');
+    if(requested==='atrasado'&&schedule.some(p=>financialStatus('pendente',p.due_date,undefined,today)!=='atrasado'))throw new Error('Não é permitido marcar uma cobrança como atrasada antes do primeiro dia útil após o vencimento.');
     const {data:contract,error}=await admin.from('financial_contracts').insert({law_firm_id:profile.law_firm_id,client_id:clientId||null,description,total_amount:Number(f.get('amount')),status:'ativo'}).select('id').single();
     if(error||!contract)throw new Error('Não foi possível criar o contrato financeiro.');
     const {error:insertError}=await admin.from('financial_installments').insert(schedule.map(p=>{

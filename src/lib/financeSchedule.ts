@@ -6,10 +6,78 @@ export function validDate(value: string) {
   const date = new Date(value+'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
 }
+// National Brazilian holidays and days without public banking service.
+// Easter-based days are calculated for every year, not a hard-coded 2027 list.
+const DAY_MS = 86400000;
+const holidayCache = new Map<number, Set<string>>();
+function isoDay(date: Date) { return date.toISOString().slice(0,10); }
+function shiftDay(value: string, days: number) {
+  return isoDay(new Date(Date.parse(value+'T00:00:00Z')+days*DAY_MS));
+}
+function easterSunday(year: number) {
+  const a=year%19, b=Math.floor(year/100), c=year%100;
+  const d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4;
+  const l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451), n=h+l-7*m+114;
+  return `${String(year).padStart(4,'0')}-${String(Math.floor(n/31)).padStart(2,'0')}-${String(n%31+1).padStart(2,'0')}`;
+}
+function holidays(year: number) {
+  const cached=holidayCache.get(year); if(cached)return cached;
+  const prefix=String(year).padStart(4,'0');
+  const dates=new Set(['01-01','04-21','05-01','09-07','10-12','11-02','11-15','12-25'].map(d=>prefix+'-'+d));
+  if(year>=2024)dates.add(prefix+'-11-20');
+  const easter=easterSunday(year);
+  for(const offset of [-48,-47,-2,60])dates.add(shiftDay(easter,offset));
+  // 31/12 counts as a working day for status transitions by office policy.
+  holidayCache.set(year,dates);
+  return dates;
+}
+export function isBusinessDay(value: string) {
+  if(!validDate(value))return false;
+  const day=new Date(value+'T00:00:00Z').getUTCDay();
+  return day!==0&&day!==6&&!holidays(Number(value.slice(0,4))).has(value);
+}
+export function lastBusinessDay(today: string) {
+  if(!validDate(today))return today;
+  let day=today;
+  while(!isBusinessDay(day))day=shiftDay(day,-1);
+  return day;
+}
+// A charge first becomes overdue at 00:00 on the first business day strictly after its due date.
+export function isFinancialOverdue(due: string|null|undefined, today=todayBrazil()) {
+  return Boolean(due&&validDate(due)&&validDate(today)&&due<lastBusinessDay(today));
+}
+// Count business days strictly after the contractual due date, through the reference date.
+export function businessDaysLate(due: string|null|undefined, end: string) {
+  if(!due||!validDate(due)||!validDate(end)||due>=end)return 0;
+  const total=Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(due+'T00:00:00Z'))/DAY_MS);
+  let days=Math.floor(total/7)*5;
+  for(let i=1;i<=total%7;i++){
+    const weekday=new Date(shiftDay(due,i)+'T00:00:00Z').getUTCDay();
+    if(weekday!==0&&weekday!==6)days++;
+  }
+  for(let year=Number(due.slice(0,4));year<=Number(end.slice(0,4));year++){
+    for(const holiday of Array.from(holidays(year))){
+      if(holiday<=due||holiday>end)continue;
+      const weekday=new Date(holiday+'T00:00:00Z').getUTCDay();
+      if(weekday!==0&&weekday!==6)days--;
+    }
+  }
+  return Math.max(0,days);
+}
+// On a break (or the first business day after it), "Hoje" also shows unpaid
+// installments carried over from the last business day before the break.
+export function matchesFinancialToday(due: string, status: string, today=todayBrazil()) {
+  if(!validDate(due)||!validDate(today))return false;
+  if(due===today)return true;
+  if(!['pendente','atrasado'].includes(status)||due>today)return false;
+  const previous=shiftDay(today,-1);
+  if(isBusinessDay(today)&&isBusinessDay(previous))return false;
+  return due>=lastBusinessDay(previous);
+}
 export function financialStatus(requested: string, due: string|null|undefined, previous?: string, today = todayBrazil()) {
   if (requested === 'pago' || requested === 'cancelado') return requested;
-  if (due && due < today) return 'atrasado';
-  if (due && due >= today) return 'pendente';
+  if (due && validDate(due)) return isFinancialOverdue(due,today) ? 'atrasado' : 'pendente';
   return previous === 'atrasado' ? 'atrasado' : 'pendente';
 }
 export function allowedFinancialStatus(requested: string, due: string|null|undefined, previous?: string, today = todayBrazil()) {
@@ -70,13 +138,13 @@ export function providerLateFees(payment:any):Partial<LateFees> {
   }
   return result;
 }
-// Preserve original installment amount. Manual charges accrue simple interest on a 30-day month.
+// Preserve original installment amount. Manual charges accrue simple interest per overdue business day on a 30-day month.
 // Linked Asaas charges are calculated by the provider, including its business-day rules.
 export function chargeBreakdown(row:any,today=todayBrazil()) {
   const cents=Math.max(0,Math.round(Number(row.amount||0)*100));
   const end=row.status==='pago'?String(row.paid_at||''):today;
   const linked=String(row.provider||'').toLowerCase()==='asaas'&&Boolean(row.external_id);
-  const days=row.status==='cancelado'||!validDate(String(row.due_date||''))||!validDate(end)?0:Math.max(0,Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(row.due_date+'T00:00:00Z'))/86400000));
+  const days=row.status==='cancelado'?0:businessDaysLate(row.due_date,end);
   const fees=lateFeeSettings(row);
   const interest=days&&!linked?Math.round(cents*(fees.late_interest_monthly_pct||0)*days/3000):0;
   const fine=days&&!linked?Math.round(fees.late_fine_type==='fixed'?(fees.late_fine_value||0)*100:cents*(fees.late_fine_value||0)/100):0;

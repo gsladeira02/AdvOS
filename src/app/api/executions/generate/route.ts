@@ -80,7 +80,7 @@ export async function POST(req:Request) {
         byClient.set(relation.clientId,[...(byClient.get(relation.clientId)||[]),row]);
       }
     }
-    const hasFuture=selected.some(selection=>(byClient.get(selection.id)||[]).some(x=>!!x.due_date&&x.due_date>=today));
+    const hasFuture=selected.some(selection=>(byClient.get(selection.id)||[]).some(x=>!!x.due_date&&!isOverdueCollectible(x,today)));
     if(hasFuture && form.accelerationConfirmed!==true)
       return NextResponse.json({error:'Confirme o fundamento de vencimento antecipado para as parcelas futuras.'},{status:400});
 

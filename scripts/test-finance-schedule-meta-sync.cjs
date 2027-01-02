@@ -48,9 +48,9 @@ test('Meta catalog pagination uses trusted endpoint and aborts incomplete reads'
 test('late fees accrue only after due date, in cents, without compounding or repeating the fine',()=>{
  const row={amount:1000,due_date:'2026-11-24',status:'atrasado',late_interest_monthly_pct:2,late_fine_type:'percent',late_fine_value:5};
  assert.equal(finance.chargeBreakdown(row,'2026-11-24').total,1000);
- let v=finance.chargeBreakdown(row,'2026-12-24');assert.equal(v.interest,20);assert.equal(v.fine,50);assert.equal(v.total,1070);
- v=finance.chargeBreakdown({...row,late_fine_type:'fixed',late_fine_value:25},'2026-12-09');assert.equal(v.interest,10);assert.equal(v.fine,25);assert.equal(v.total,1035);
- assert.equal(finance.chargeBreakdown({...row,status:'pago',paid_at:'2026-12-09'},'2027-12-24').total,1060);
+ let v=finance.chargeBreakdown(row,'2026-12-24');assert.equal(v.interest,14.67);assert.equal(v.fine,50);assert.equal(v.total,1064.67);
+ v=finance.chargeBreakdown({...row,late_fine_type:'fixed',late_fine_value:25},'2026-12-09');assert.equal(v.interest,7.33);assert.equal(v.fine,25);assert.equal(v.total,1032.33);
+ assert.equal(finance.chargeBreakdown({...row,status:'pago',paid_at:'2026-12-09'},'2027-12-24').total,1057.33);
  assert.equal(finance.chargeBreakdown({...row,due_date:'2027-01-01'},'2026-12-24').total,1000);
  assert.equal(finance.chargeBreakdown({...row,status:'cancelado'},'2026-12-24').total,1000);
  assert.equal(finance.chargeBreakdown({...row,provider:'asaas',external_id:'pay_test'},'2026-12-24').total,1000);

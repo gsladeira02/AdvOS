@@ -1,3 +1,5 @@
+import { isFinancialOverdue, businessDaysLate } from "./financeSchedule";
+
 export type ExecutionClient = {
   id: string;
   name: string;
@@ -204,17 +206,16 @@ export function isOutstandingCollectible(item: ExecutionInstallment, today: stri
   try { return Number.isFinite(isoToUTC(item.due_date)) && Number.isFinite(isoToUTC(today)); } catch { return false; }
 }
 export function isOverdueCollectible(item: ExecutionInstallment, today: string) {
-  return isOutstandingCollectible(item,today) && !!item.due_date && isoToUTC(item.due_date) < isoToUTC(today);
+  return isOutstandingCollectible(item,today) && !!item.due_date && isFinancialOverdue(item.due_date,today);
 }
 export function calculateExecution(items: ExecutionInstallment[], today: string, additionalFineCents = 0): ExecutionCalculation {
   if (!Number.isSafeInteger(additionalFineCents) || additionalFineCents < 0 || additionalFineCents > 1000000000) throw new Error('Multa inválida.');
-  const end = isoToUTC(today);
   const lines = items.map(item => {
     if (!isOutstandingCollectible(item, today) || !item.due_date) throw new Error('Parcela paga, cancelada, sem vencimento ou inválida.');
     const principalCents = Math.round(Number(item.amount) * 100);
     if (!Number.isSafeInteger(principalCents) || principalCents < 1 || principalCents > 1000000000) throw new Error('Valor inválido de parcela.');
-    const daysLate = Math.max(0, Math.floor((end - isoToUTC(item.due_date)) / 86400000));
-    // Juros simples de 5% ao mês, pro rata por dias corridos / 30.
+    const daysLate = businessDaysLate(item.due_date,today);
+    // Juros simples de 5% ao mês, pro rata por dias úteis de atraso / 30.
     const interestCents = Math.round(principalCents * 0.05 * (daysLate / 30));
     // Encargo fixo de 10% por parcela selecionada, uma única vez.
     const surchargeCents = Math.round(principalCents * 0.10);

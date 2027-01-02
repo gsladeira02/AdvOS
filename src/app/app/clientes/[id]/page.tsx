@@ -1,3 +1,4 @@
+import { financialStatus } from '@/lib/financeSchedule';
 import { AppleDateField } from '@/components/AppleDateField';
 export const dynamic = 'force-dynamic';
 
@@ -428,7 +429,7 @@ export default async function PastaCliente({ params, searchParams }: { params: P
                     <td>{idx === 0 ? 'Entrada/parcela' : `Parcela ${idx + 1}`}</td>
                     <td>{dateBR(i.due_date)}</td>
                     <td>{money(i.amount || 0)}</td>
-                    <td><span className={`badge ${statusClass(i.integration_status || i.status)}`}>{i.integration_status || i.status || 'pendente'}</span></td>
+                    <td><span className={`badge ${statusClass(financialStatus(i.status,i.due_date,i.status))}`}>{financialStatus(i.status,i.due_date,i.status)}</span></td>
                     <td>{url ? <Link href={url} target="_blank" rel="noreferrer" className="font-bold text-blue-700">abrir</Link> : '-'}</td>
                     <td>
                       <form action="/api/asaas/create-payment" method="post" className="flex min-w-[210px] gap-2">
