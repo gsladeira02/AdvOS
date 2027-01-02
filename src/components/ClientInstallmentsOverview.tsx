@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { FinanceInstallmentActions } from '@/components/FinanceInstallmentActions';
 import { dateBR, money } from '@/lib/utils';
+import { isFinancialOverdue } from '@/lib/financeSchedule';
 
 type Installment = {
   id: string;
@@ -43,7 +44,7 @@ function situation(item: Installment, today: string): Situation {
   if (status === 'cancelado' || status === 'cancelada' || status === 'canceled') return 'cancelado';
   if (status === 'pago' || status === 'recebido' || status === 'confirmado' || Boolean(item.paid_at)) return 'pago';
   if (!item.due_date) return 'sem_vencimento';
-  return item.due_date < today ? 'vencido' : 'a_vencer';
+  return isFinancialOverdue(item.due_date,today) ? 'vencido' : 'a_vencer';
 }
 
 function securePaymentLink(item: Installment) {

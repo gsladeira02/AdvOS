@@ -12,7 +12,7 @@ const messages=load('src/lib/messageTemplates.ts',{'./utils':utils});
 const whatsapp=load('src/lib/whatsapp.ts',{'./utils':utils});
 const available=load('src/lib/metaTemplateAvailability.ts');
 const batch=load('src/lib/financeBatchCharge.ts',{'./financeSchedule':finance,'./messageTemplates':messages,'./metaTemplateAvailability':available,'./whatsapp':whatsapp});
-const TODAY='2027-01-01';
+const TODAY='2027-01-04';
 const uuid='00000000-0000-4000-8000-000000000001';
 const row=(id,due_date,status='pendente',extra={})=>({id,due_date,status,amount:100,financial_contracts:{description:'Parcela 2/5',clients:{id:'client',name:'ANA DA SILVA',whatsapp:'27999999999'}},...extra});
 const makeTemplate=(name,body,extra={})=>({id:name,name,slug:name,body,meta_template_name:name,meta_template_language:'pt_BR',active:true,meta_sync_status:'APPROVED',meta_sync_ready:true,...extra});
@@ -36,11 +36,11 @@ test('today uses the due-today template, future uses only the generic reminder, 
  const today=batch.prepareBatchCharge(row('a',TODAY),'reminder',templates,context,TODAY);
  assert.equal(today.ok,true); assert.equal(today.payload.templateName,'cobranca_vencendo_hoje');
  assert.match(today.payload.message,/Ana.*2\/5 vence hoje/);
- const future=batch.prepareBatchCharge(row('b','2027-01-02'),'reminder',templates,context,TODAY);
+ const future=batch.prepareBatchCharge(row('b','2027-01-05'),'reminder',templates,context,TODAY);
  assert.equal(future.payload.templateName,'lembrete_pagamento'); assert.doesNotMatch(future.payload.message,/vence hoje/);
- assert.equal(batch.prepareBatchCharge(row('b','2027-01-02'),'reminder',[dueToday],context,TODAY).ok,false);
+ assert.equal(batch.prepareBatchCharge(row('b','2027-01-05'),'reminder',[dueToday],context,TODAY).ok,false);
  const late=batch.prepareBatchCharge(row('c','2026-12-02','atrasado',{late_interest_monthly_pct:5,late_fine_type:'percent',late_fine_value:10}),'overdue',templates,context,TODAY);
- assert.equal(late.payload.templateName,'cobranca_vencida'); assert.match(late.payload.message,/115,00/);
+ assert.equal(late.payload.templateName,'cobranca_vencida'); assert.match(late.payload.message,/113,50/);
  assert.equal(late.payload.phone,'5527999999999'); assert.match(late.payload.message,/Ana, sou Gabriel/);
 });
 test('paid, cancelled, missing phone and unavailable templates are never sendable',()=>{
@@ -90,4 +90,14 @@ test('existing send endpoint ignores client-supplied phone, content, and templat
  });
  const result=await route.POST({json:async()=>({requestId,finance_charge:{installmentId:uuid},phone:'5500000000000',message:'spoof',template_name:'other'})});
  assert.equal(result.status,200);assert.equal(captured.to,verified.phone);assert.equal(captured.renderedBody,verified.message);assert.equal(captured.templateName,verified.templateName);assert.equal(captured.validateApproved,true);
+});
+
+test('bulk collection never treats a carried-over holiday or weekend installment as overdue prematurely',()=>{
+ const carried=row('holiday','2026-12-31','atrasado');
+ for(const date of ['2027-01-01','2027-01-02','2027-01-03']){
+   assert.equal(batch.isBatchEligible(carried,'overdue',date),false);
+   assert.equal(batch.isBatchEligible(carried,'reminder',date),true);
+   assert.equal(batch.prepareBatchCharge(carried,'overdue',templates,context,date).ok,false);
+ }
+ assert.equal(batch.isBatchEligible(carried,'overdue','2027-01-04'),true);
 });

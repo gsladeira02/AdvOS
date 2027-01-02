@@ -144,7 +144,7 @@ with sync_playwright() as p:
  except Exception:
   print('PAGE URL:',page.url,'TITLE:',page.title(),'BODY:',page.locator('body').inner_text()[:2000],flush=True)
   raise
- page.locator('.os-dock-item[title="Dashboard"]').click()
+ page.locator('.os-dock-item[aria-label="Dashboard"]').click()
  frame=page.frame_locator('iframe[title="Dashboard"]')
  expect(frame.get_by_label('Rascunho')).to_be_visible()
  # Confirm the real WAV is decoded and actually enters playing state, with no audio for historic or muted IDs.
@@ -215,13 +215,13 @@ with sync_playwright() as p:
  expect(page.locator('.os-dock-wrap')).to_be_hidden()
  window.get_by_label('Minimizar',exact=True).click()
  expect(page.locator('.os-dock-wrap')).to_be_visible()
- page.locator('.os-dock-item[title="Dashboard"]').click()
+ page.locator('.os-dock-item[aria-label="Dashboard"]').click()
  expect(page.locator('.os-dock-wrap')).to_be_hidden()
  window.get_by_label('Restaurar',exact=True).click()
  assert window.bounding_box()==before
  window.get_by_label('Minimizar',exact=True).click()
  expect(window).to_be_hidden()
- page.locator('.os-dock-item[title="Dashboard"]').click()
+ page.locator('.os-dock-item[aria-label="Dashboard"]').click()
  expect(frame.get_by_label('Rascunho')).to_have_value('Meu rascunho')
  assert page.locator('iframe[title="Dashboard"]').count()==1
  edge=window.locator('.os-resize-se').bounding_box()
@@ -259,19 +259,19 @@ with sync_playwright() as p:
  dashboard_tile=page.locator('.os-launchpad-grid').get_by_role('button',name='Dashboard',exact=True)
  expect(page.locator('.os-launchpad-grid button')).to_have_count(22)
  dashboard_tile.click(button='right')
- expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ expect(page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(0)
  dashboard_tile.click(button='right')
- expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(1)
+ expect(page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(1)
  page.locator('.os-launchpad-head button').click()
- page.locator('.os-dock-item[title="Dashboard"]').click(button='right')
- expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
- page.locator('.os-dock-item[title="Clientes"]').drag_to(page.locator('.os-dock-item[title="Cobranças"]'))
+ page.locator('.os-dock-item[aria-label="Dashboard"]').click(button='right')
+ expect(page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(0)
+ page.locator('.os-dock-item[aria-label="Clientes"]').drag_to(page.locator('.os-dock-item[aria-label="Cobranças"]'))
  expect(page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
  page.reload()
  expect(page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
- expect(page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ expect(page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(0)
  expect(page.locator('.os-dock-launcher')).to_have_css('background-color','rgba(0, 0, 0, 0)')
- names=page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')
+ names=page.locator('.os-dock-item').evaluate_all("(els)=>els.map(e=>e.getAttribute('aria-label'))")
  assert names.index('Cobranças')<names.index('Clientes'),names
  # Two independent browser contexts, no shared localStorage.
  other=browser.new_context(viewport={'width':1440,'height':900},service_workers='block')
@@ -279,13 +279,13 @@ with sync_playwright() as p:
  other_page.route('**/api/desktop/dock*',dock_route)
  other_page.goto(origin+'/desktop-test')
  expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
- assert other_page.locator('.os-dock-item').evaluate_all('(els)=>els.map(e=>e.title)')==names
+ assert other_page.locator('.os-dock-item').evaluate_all("(els)=>els.map(e=>e.getAttribute('aria-label'))")==names
  other_page.goto(origin+'/desktop-test?profile=fixture-other')
  expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
- expect(other_page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(1)
+ expect(other_page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(1)
  other_page.goto(origin+'/desktop-test?profile=fixture-user')
  expect(other_page.locator('.os-dock-wrap')).to_have_attribute('data-dock-sync','ready')
- expect(other_page.locator('.os-dock-item[title="Dashboard"]')).to_have_count(0)
+ expect(other_page.locator('.os-dock-item[aria-label="Dashboard"]')).to_have_count(0)
  other.close()
  print('PASS Dock: two browser contexts, saved order and favorites, profile isolation',flush=True)
  print('PASS desktop: relógio, maximizar/restaurar, minimizar, rascunho, redimensionar, editar, enviar e deduplicar, Dock persistente',flush=True)

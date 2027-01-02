@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { notifyWhatsAppSent, notifyWhatsAppError } from '@/lib/desktopNotifications';
 import { prepareMessageTemplate } from '@/lib/messageTemplates';
+import { isFinancialOverdue, todayBrazil } from '@/lib/financeSchedule';
 import { whatsappShareUrl, whatsappUrl } from '@/lib/whatsapp';
 import Link from 'next/link';
 
@@ -27,6 +28,7 @@ function WhatsAppIcon() {
 export function FinanceWhatsappCharge(props: {
   disabled?: boolean;
   paid?: boolean;
+  today?: string;
   clientId?: string | null;
   clientName?: string | null;
   phone?: string | null;
@@ -40,7 +42,14 @@ export function FinanceWhatsappCharge(props: {
   userName?: string | null;
   templates: ChargeTemplateOption[];
 }) {
-  const templates = useMemo(()=>(props.templates||[]).filter(t=>Boolean(props.paid)===/pagamento_confirmado/.test(t.meta_template_name||t.slug||'')),[props.templates,props.paid]);
+  const today=props.today||todayBrazil();
+  const templates = useMemo(()=>(props.templates||[]).filter(t=>{
+    const identity=t.meta_template_name||t.slug||'';
+    if(Boolean(props.paid)!==/pagamento_confirmado/.test(identity))return false;
+    if(/cobranca_vencida/.test(identity))return isFinancialOverdue(props.dueDate,today);
+    if(/cobranca_vencendo_hoje/.test(identity))return props.dueDate===today;
+    return true;
+  }),[props.templates,props.paid,props.dueDate,today]);
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(templates[0]?.id || '');
   const [sending, setSending] = useState(false);
@@ -188,7 +197,7 @@ escritorio: props.firmName || 'escritório',
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3" data-testid="charge-dialog-content">
               <label className="block text-[10px] font-black uppercase tracking-wide text-slate-500">Modelo de cobrança</label>
-              <select className="input mt-2 !rounded-lg !px-3 !py-2 text-xs" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              <select className="input mt-2 !rounded-lg !px-3 !py-2 text-xs" value={selectedTemplate?.id || ''} onChange={(event) => setSelectedId(event.target.value)}>
                 {templates.map((template) => (
                   <option key={template.id} value={template.id}>{template.name}</option>
                 ))}

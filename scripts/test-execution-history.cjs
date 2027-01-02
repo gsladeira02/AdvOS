@@ -3,12 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 function load(path) {
-  if (process.features.typescript) return require('../' + path);
+  if (process.features.typescript) {
+    const {registerHooks}=require('node:module');
+    const hook=registerHooks({resolve(specifier,context,nextResolve){return nextResolve(specifier==='./financeSchedule'?specifier+'.ts':specifier,context);}});
+    try{return require('../'+path);}finally{hook.deregister();}
+  }
   const ts = require('typescript');
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText, { exports, Date, Map, Set });
+  }).outputText, { exports, Date, Map, Set, require: name => name === "./financeSchedule" ? load("src/lib/financeSchedule.ts") : require(name) });
   return exports;
 }
 const {pendingExecutionClients}=load('src/lib/executionShared.ts');
